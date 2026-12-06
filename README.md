@@ -63,6 +63,14 @@ Other scripts: `npm run build`, `npm run lint`.
 - **Reel player:** autoplays muted when in view (not with reduced motion), tap to play/pause, mute button, seekable progress bar, keys Space/K, M, ←/→, before/after toggle.
 - **Hiring:** `/explore` feed and grid with niche/style/format filters, save editors (`/saved`), send a hire request (sign-in required), hirer view `/requests`, editor inbox `/studio/requests` with accept/decline. Editors get an email in the local inbox (http://127.0.0.1:54324). Payments and escrow come later.
 
+## Demo data
+
+With local Supabase running, `npm run db:seed` creates 12 fictional creators across all five disciplines and 12 countries (each with 2–3 reels, 5 of them with before/after pairs) plus 2 demo hirers. It is safe to re-run: existing demo accounts are cleared and recreated. `npm run db:seed:clear` removes them, including their files in the `avatars` and `reels` buckets.
+
+- Every seeded account is flagged `profiles.is_demo = true` and uses an `@demo.ritmo.local` email (sign in with a magic link from the local inbox). **Clear demo data before launch.**
+- The scripts only run against a local Supabase (`127.0.0.1`/`localhost`); they read the URL and service role key from `supabase status`.
+- All media is generated locally with ffmpeg (abstract shapes and gradients labelled "DEMO"; no stock footage or real people) and cached in `scripts/seed/.cache/` (git-ignored). Regenerate it with `node scripts/seed/generate-media.mjs`. Names, handles and companies live in `scripts/seed/demo-data.mjs`.
+
 ## Design tokens
 
 Defined in `src/app/globals.css` (Tailwind v4 `@theme`), usable as utilities such as `bg-surface`, `text-text-muted`, `bg-accent text-on-accent`, `rounded-xl`.

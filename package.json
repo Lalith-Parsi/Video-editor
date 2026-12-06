@@ -12,7 +12,9 @@
     "db:stop": "supabase stop",
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts"
+    "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
+    "db:seed": "node scripts/seed/seed.mjs",
+    "db:seed:clear": "node scripts/seed/clear.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
