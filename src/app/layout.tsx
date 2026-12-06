@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
+import { Suspense } from "react";
+import { SiteHeader, SiteHeaderFallback } from "@/components/site-header";
 import "./globals.css";
 
 const inter = Inter({
@@ -14,7 +16,10 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Video editor marketplace",
+  title: {
+    default: "reelhire — hire video editors by their reels",
+    template: "%s · reelhire",
+  },
   description: "A reel-first hiring marketplace for video editors.",
 };
 
@@ -25,6 +30,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-bg text-text font-sans">
+        <Suspense fallback={<SiteHeaderFallback />}>
+          <SiteHeader />
+        </Suspense>
         {children}
       </body>
     </html>

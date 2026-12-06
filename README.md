@@ -2,7 +2,7 @@
 
 A reel-first hiring marketplace for video editors. Clients browse editors by their reels — the work comes first — then hire, brief and pay them in one place.
 
-**Status:** Sprint 0 — Next.js starter with design tokens.
+**Status:** Sprint 1 — accounts and editor profiles (local Supabase).
 
 - Plan: https://claude.ai/artifact/Ako91FpWHyf7WC6oDevxob
 - Roadmap: https://claude.ai/artifact/VgVjrmYPpk6ZezjEpdoFPW
@@ -40,6 +40,21 @@ npm run db:stop
 `db:start` skips Studio, logs/analytics, image resizing, edge functions and the pooler to save disk space. Use `npm run db:start:full` for everything (Studio at http://127.0.0.1:54323).
 
 Other scripts: `npm run build`, `npm run lint`.
+
+## Trying Sprint 1 locally
+
+1. `npm run db:start`, then `npm run db:reset` to apply migrations.
+2. `npx supabase status -o env` and put `API_URL` / `ANON_KEY` into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+3. `npm run dev -- -H 127.0.0.1` and open **http://127.0.0.1:3000** (use 127.0.0.1, not localhost, so the sign-in cookie and the email link match).
+4. Sign in with any email. The magic link lands in the local inbox at http://127.0.0.1:54324.
+5. Pick **editor**, fill in the profile, and you land on your public page at `/@yourhandle`.
+
+### What's in it
+
+- **Auth:** email magic link via `@supabase/ssr`; session refresh in `src/proxy.ts` (Next 16's middleware); `/login`, `/auth/callback`, `POST /auth/signout`. Google sign-in code is in place but off: set `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=true` and enable `auth.external.google` in `supabase/config.jsonc` with real credentials.
+- **Onboarding:** `/onboarding/role` (editor or hirer, locked once chosen), `/onboarding/editor` (zod-validated; handles are unique, lowercase, 3–30 chars).
+- **Public profile:** `/@handle` (rewritten to `/e/[handle]`).
+- **Database:** `supabase/migrations/` — `profiles`, `editor_profiles`, `events`, a sign-up trigger, row-level security. Regenerate types with `npm run db:types`.
 
 ## Design tokens
 
