@@ -1,4 +1,12 @@
 import { initials } from "@/lib/format";
+import { avatarSrc } from "@/lib/media/public-url";
+
+/** Accepts a raw profiles.avatar_url (storage path or absolute URL) or a blob:/data: preview URL. */
+function resolveAvatarUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^(blob|data):/.test(url)) return url;
+  return avatarSrc(url);
+}
 
 export function Avatar({
   name,
@@ -12,11 +20,12 @@ export function Avatar({
   size?: number;
 }) {
   const style = { width: size, height: size, fontSize: Math.round(size / 3) };
-  if (url) {
+  const src = resolveAvatarUrl(url);
+  if (src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- avatar hosts aren't configured for next/image yet
       <img
-        src={url}
+        src={src}
         alt=""
         style={style}
         className="shrink-0 rounded-pill object-cover"

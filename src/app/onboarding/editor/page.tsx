@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { AvatarUpload } from "@/components/avatar-upload";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EditorForm } from "./editor-form";
@@ -52,5 +53,20 @@ async function EditorFormLoader() {
     availability: ep?.availability ?? "",
   };
 
-  return <EditorForm initial={initial} isEdit={Boolean(ep)} />;
+  return (
+    <div className="flex flex-col gap-10">
+      <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
+        <h2 id="photo-heading" className="font-display text-lg font-bold">
+          Profile photo
+        </h2>
+        <AvatarUpload
+          userId={viewer.user.id}
+          name={viewer.profile.name}
+          fallback={viewer.user.email ?? "?"}
+          avatarUrl={viewer.profile.avatar_url}
+        />
+      </section>
+      <EditorForm initial={initial} isEdit={Boolean(ep)} />
+    </div>
+  );
 }
