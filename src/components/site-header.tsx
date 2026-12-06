@@ -9,7 +9,7 @@ function Shell({ children }: { children?: React.ReactNode }) {
           href="/"
           className="font-display text-xl font-bold tracking-tight"
         >
-          reelhire
+          Ritmo.ai
         </Link>
         <nav className="flex items-center gap-3 text-sm">{children}</nav>
       </div>

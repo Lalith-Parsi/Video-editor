@@ -17,8 +17,8 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata: Metadata = {
   title: {
-    default: "reelhire — hire video editors by their reels",
-    template: "%s · reelhire",
+    default: "Ritmo.ai — hire video editors by their reels",
+    template: "%s · Ritmo.ai",
   },
   description: "A reel-first hiring marketplace for video editors.",
 };

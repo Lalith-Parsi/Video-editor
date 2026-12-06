@@ -1,6 +1,6 @@
-# Video editor marketplace
+# Ritmo.ai
 
-A reel-first hiring marketplace for video editors. Clients browse editors by their reels — the work comes first — then hire, brief and pay them in one place.
+Ritmo.ai is a reel-first hiring marketplace for video editors. Clients browse editors by their reels — the work comes first — then hire, brief and pay them in one place.
 
 **Status:** Sprint 1 — accounts and editor profiles (local Supabase).
 
