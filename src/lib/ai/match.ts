@@ -7,7 +7,11 @@ import { formatUsd } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
 import { contentHash, embedText, toPgVector } from "./embeddings";
 import { explainMatches } from "./features/match-explanations";
-import { creatorEmbeddingText, hirerNeedsEmbeddingText } from "./profile-text";
+import {
+  TALENT_TEXT_COLUMNS,
+  hirerNeedsEmbeddingText,
+  talentEmbeddingText,
+} from "./profile-text";
 import {
   rankCandidates,
   ruleBasedReason,
@@ -55,9 +59,7 @@ export async function refreshTalentEmbedding(
   try {
     const { data: ep } = await supabase
       .from("editor_profiles")
-      .select(
-        "user_id, kind, headline, bio, niches, styles, tools, languages, services, rate_min_cents, primary_discipline, secondary_disciplines, profiles!editor_profiles_user_id_fkey(name, city, country)",
-      )
+      .select(TALENT_TEXT_COLUMNS)
       .eq("user_id", userId)
       .maybeSingle();
     if (!ep) return false;
@@ -67,33 +69,7 @@ export async function refreshTalentEmbedding(
       .eq("editor_id", userId)
       .eq("status", "live")
       .limit(8);
-
-    const text = [
-      ep.kind === "agency"
-        ? `Full-service agency${ep.profiles?.name ? ` ${ep.profiles.name}` : ""}.`
-        : null,
-      ep.services.length
-        ? `Services: ${ep.services.map(serviceLabel).join(", ")}.`
-        : null,
-      creatorEmbeddingText({
-        primaryDiscipline: ep.primary_discipline,
-        secondaryDisciplines: ep.secondary_disciplines,
-        headline: ep.headline,
-        bio: ep.bio,
-        niches: ep.niches,
-        styles: ep.styles,
-        tools: ep.tools,
-        languages: ep.languages,
-        city: ep.profiles?.city,
-        country: ep.profiles?.country,
-        rateMinCents: ep.rate_min_cents,
-        reelTitles: (reels ?? []).map((r) =>
-          [r.title, r.niche, r.style].filter(Boolean).join(" - "),
-        ),
-      }),
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const text = talentEmbeddingText(ep, reels ?? []);
 
     const hash = contentHash(text);
     const { data: existing } = await supabase
@@ -364,10 +340,11 @@ export async function recommendTalent(
   );
 
   return {
-    items: items.map(({ summary: _summary, ...i }) => ({
-      ...i,
-      reason: explained.reasons[i.userId] ?? i.reason,
-    })),
+    items: items.map((i): TalentMatch => {
+      const { summary, ...match } = i;
+      void summary; // only sent to Claude
+      return { ...match, reason: explained.reasons[i.userId] ?? i.reason };
+    }),
     reasonSource: explained.source,
   };
 }

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // native ONNX runtime for local embeddings must not be bundled
+  serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node", "sharp"],
   partialPrefetching: true,
   turbopack: {
     rules: {

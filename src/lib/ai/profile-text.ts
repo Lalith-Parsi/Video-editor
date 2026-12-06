@@ -1,5 +1,7 @@
-import { disciplineLabel } from "@/lib/disciplines";
-import { countryName } from "@/lib/geo";
+// Shared by the app and scripts/ai/backfill: relative .ts imports only, no server-only.
+import { serviceLabel } from "../agencies.ts";
+import { disciplineLabel } from "../disciplines.ts";
+import { countryName } from "../geo.ts";
 
 /** The text we embed for a creator. Keep it descriptive; order matters little. */
 export function creatorEmbeddingText(p: {
@@ -55,3 +57,57 @@ export function hirerNeedsEmbeddingText(n: {
     .filter(Boolean)
     .join(" ");
 }
+
+/** Full text for a talent profile (creator or agency), as stored in creator_embeddings. */
+export function talentEmbeddingText(
+  ep: {
+    kind: string;
+    headline: string | null;
+    bio: string | null;
+    niches: string[];
+    styles: string[];
+    tools: string[];
+    languages: string[];
+    services: string[];
+    rate_min_cents: number | null;
+    primary_discipline: string | null;
+    secondary_disciplines: string[];
+    profiles: {
+      name: string | null;
+      city: string | null;
+      country: string | null;
+    } | null;
+  },
+  reels: { title: string; niche: string | null; style: string | null }[],
+): string {
+  return [
+    ep.kind === "agency"
+      ? `Full-service agency${ep.profiles?.name ? ` ${ep.profiles.name}` : ""}.`
+      : null,
+    ep.services.length
+      ? `Services: ${ep.services.map(serviceLabel).join(", ")}.`
+      : null,
+    creatorEmbeddingText({
+      primaryDiscipline: ep.primary_discipline,
+      secondaryDisciplines: ep.secondary_disciplines,
+      headline: ep.headline,
+      bio: ep.bio,
+      niches: ep.niches,
+      styles: ep.styles,
+      tools: ep.tools,
+      languages: ep.languages,
+      city: ep.profiles?.city,
+      country: ep.profiles?.country,
+      rateMinCents: ep.rate_min_cents,
+      reelTitles: reels.map((r) =>
+        [r.title, r.niche, r.style].filter(Boolean).join(" - "),
+      ),
+    }),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Select string for editor_profiles that talentEmbeddingText needs. */
+export const TALENT_TEXT_COLUMNS =
+  "user_id, kind, headline, bio, niches, styles, tools, languages, services, rate_min_cents, primary_discipline, secondary_disciplines, profiles!editor_profiles_user_id_fkey(name, city, country)";
