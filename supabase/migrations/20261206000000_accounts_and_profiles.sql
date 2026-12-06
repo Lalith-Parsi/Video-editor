@@ -125,3 +125,21 @@ create trigger editor_profiles_protect_plan
 create policy "users insert their own events"
   on public.events for insert to authenticated
   with check (user_id is null or user_id = (select auth.uid()));
+
+-- Users can't change their role once chosen, or rewrite their email, through the API.
+create function public.protect_profile_fields() returns trigger
+language plpgsql as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    new.email := old.email;
+    if old.role is not null and new.role is distinct from old.role then
+      raise exception 'role cannot be changed once set' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profiles_protect_fields
+  before update on public.profiles
+  for each row execute function public.protect_profile_fields();
