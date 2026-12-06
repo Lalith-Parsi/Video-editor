@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export type NavLinksProps = {
-  role: "editor" | "hirer" | "admin" | null | undefined;
+  role: "editor" | "hirer" | "admin" | "agency" | null | undefined;
   hasEditorProfile: boolean;
   signedIn: boolean;
 };
@@ -19,7 +19,7 @@ export function NavLinks({ role, hasEditorProfile, signedIn }: NavLinksProps) {
       { href: "/saved", label: "Saved" },
       { href: "/requests", label: "Requests" },
     );
-    if (role === "editor" && hasEditorProfile) {
+    if ((role === "editor" || role === "agency") && hasEditorProfile) {
       links.push(
         { href: "/studio/reels", label: "Studio" },
         { href: "/studio/requests", label: "Inbox" },

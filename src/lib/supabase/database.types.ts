@@ -34,6 +34,117 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_calls: {
+        Row: {
+          created_at: string;
+          duration_ms: number | null;
+          error: string | null;
+          feature: string;
+          id: number;
+          input_tokens: number | null;
+          model: string | null;
+          ok: boolean;
+          output_tokens: number | null;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          duration_ms?: number | null;
+          error?: string | null;
+          feature: string;
+          id?: never;
+          input_tokens?: number | null;
+          model?: string | null;
+          ok: boolean;
+          output_tokens?: number | null;
+          user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          duration_ms?: number | null;
+          error?: string | null;
+          feature?: string;
+          id?: never;
+          input_tokens?: number | null;
+          model?: string | null;
+          ok?: boolean;
+          output_tokens?: number | null;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_calls_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_match_cache: {
+        Row: {
+          cache_key: string;
+          created_at: string;
+          feature: string;
+          payload: NonNullable<Json>;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cache_key: string;
+          created_at?: string;
+          feature: string;
+          payload: NonNullable<Json>;
+          user_id: string;
+        };
+        Update: {
+          cache_key?: string;
+          created_at?: string;
+          feature?: string;
+          payload?: NonNullable<Json>;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_match_cache_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      creator_embeddings: {
+        Row: {
+          content_hash: string;
+          embedding: string;
+          embedding_updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content_hash: string;
+          embedding: string;
+          embedding_updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          content_hash?: string;
+          embedding?: string;
+          embedding_updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "creator_embeddings_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "editor_profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       disciplines: {
         Row: {
           label: string;
@@ -57,57 +168,78 @@ export type Database = {
         Row: {
           availability: string | null;
           bio: string | null;
+          budget_max_cents: number | null;
+          budget_min_cents: number | null;
           created_at: string;
           handle: string;
           headline: string | null;
+          kind: string;
           languages: string[];
           niches: string[];
+          other_countries: string[];
           plan: string;
           primary_discipline: string;
           rate_min_cents: number | null;
           secondary_disciplines: string[];
+          services: string[];
           styles: string[];
+          team_size: string | null;
           tools: string[];
           turnaround_days: number | null;
           updated_at: string;
           user_id: string;
+          website: string | null;
         };
         ComputedFields: never;
         Insert: {
           availability?: string | null;
           bio?: string | null;
+          budget_max_cents?: number | null;
+          budget_min_cents?: number | null;
           created_at?: string;
           handle: string;
           headline?: string | null;
+          kind?: string;
           languages?: string[];
           niches?: string[];
+          other_countries?: string[];
           plan?: string;
           primary_discipline?: string;
           rate_min_cents?: number | null;
           secondary_disciplines?: string[];
+          services?: string[];
           styles?: string[];
+          team_size?: string | null;
           tools?: string[];
           turnaround_days?: number | null;
           updated_at?: string;
           user_id: string;
+          website?: string | null;
         };
         Update: {
           availability?: string | null;
           bio?: string | null;
+          budget_max_cents?: number | null;
+          budget_min_cents?: number | null;
           created_at?: string;
           handle?: string;
           headline?: string | null;
+          kind?: string;
           languages?: string[];
           niches?: string[];
+          other_countries?: string[];
           plan?: string;
           primary_discipline?: string;
           rate_min_cents?: number | null;
           secondary_disciplines?: string[];
+          services?: string[];
           styles?: string[];
+          team_size?: string | null;
           tools?: string[];
           turnaround_days?: number | null;
           updated_at?: string;
           user_id?: string;
+          website?: string | null;
         };
         Relationships: [
           {
@@ -159,9 +291,37 @@ export type Database = {
           },
         ];
       };
+      hire_request_embeddings: {
+        Row: {
+          embedding: string;
+          embedding_updated_at: string;
+          request_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          embedding: string;
+          embedding_updated_at?: string;
+          request_id: string;
+        };
+        Update: {
+          embedding?: string;
+          embedding_updated_at?: string;
+          request_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hire_request_embeddings_request_id_fkey";
+            columns: ["request_id"];
+            isOneToOne: true;
+            referencedRelation: "hire_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       hire_requests: {
         Row: {
           budget_cents: number | null;
+          budget_max_cents: number | null;
           created_at: string;
           deadline: string | null;
           description: string | null;
@@ -172,12 +332,17 @@ export type Database = {
           id: string;
           message: string;
           package: string | null;
+          project_scope: string | null;
+          services_needed: string[];
           status: Database["public"]["Enums"]["hire_status"];
+          target_kind: string;
+          timeline: string | null;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
           budget_cents?: number | null;
+          budget_max_cents?: number | null;
           created_at?: string;
           deadline?: string | null;
           description?: string | null;
@@ -188,11 +353,16 @@ export type Database = {
           id?: string;
           message: string;
           package?: string | null;
+          project_scope?: string | null;
+          services_needed?: string[];
           status?: Database["public"]["Enums"]["hire_status"];
+          target_kind?: string;
+          timeline?: string | null;
           updated_at?: string;
         };
         Update: {
           budget_cents?: number | null;
+          budget_max_cents?: number | null;
           created_at?: string;
           deadline?: string | null;
           description?: string | null;
@@ -203,7 +373,11 @@ export type Database = {
           id?: string;
           message?: string;
           package?: string | null;
+          project_scope?: string | null;
+          services_needed?: string[];
           status?: Database["public"]["Enums"]["hire_status"];
+          target_kind?: string;
+          timeline?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -225,6 +399,57 @@ export type Database = {
             foreignKeyName: "hire_requests_hirer_id_fkey";
             columns: ["hirer_id"];
             isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      hirer_needs: {
+        Row: {
+          budget_max_cents: number | null;
+          budget_min_cents: number | null;
+          content_hash: string | null;
+          description: string;
+          disciplines: string[];
+          embedding: string | null;
+          embedding_updated_at: string | null;
+          hirer_id: string;
+          share_with_creators: boolean;
+          talent_kind: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          budget_max_cents?: number | null;
+          budget_min_cents?: number | null;
+          content_hash?: string | null;
+          description: string;
+          disciplines?: string[];
+          embedding?: string | null;
+          embedding_updated_at?: string | null;
+          hirer_id: string;
+          share_with_creators?: boolean;
+          talent_kind?: string;
+          updated_at?: string;
+        };
+        Update: {
+          budget_max_cents?: number | null;
+          budget_min_cents?: number | null;
+          content_hash?: string | null;
+          description?: string;
+          disciplines?: string[];
+          embedding?: string | null;
+          embedding_updated_at?: string | null;
+          hirer_id?: string;
+          share_with_creators?: boolean;
+          talent_kind?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hirer_needs_hirer_id_fkey";
+            columns: ["hirer_id"];
+            isOneToOne: true;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -414,12 +639,35 @@ export type Database = {
         Args: { request_id: string };
         Returns: string;
       };
+      match_creators_for_me: {
+        Args: {
+          p_include_demo?: boolean;
+          p_kind?: string;
+          p_limit?: number;
+          p_query?: string;
+        };
+        Returns: {
+          similarity: number;
+          user_id: string;
+        }[];
+      };
+      match_hirers_for_me: {
+        Args: { p_include_demo?: boolean; p_limit?: number };
+        Returns: {
+          budget_max_cents: number;
+          budget_min_cents: number;
+          description: string;
+          disciplines: string[];
+          hirer_id: string;
+          similarity: number;
+        }[];
+      };
     };
     Enums: {
       hire_status: "new" | "accepted" | "declined" | "withdrawn";
       reel_format: "short" | "long";
       reel_status: "processing" | "live" | "removed";
-      user_role: "editor" | "hirer" | "admin";
+      user_role: "editor" | "hirer" | "admin" | "agency";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -553,7 +801,7 @@ export const Constants = {
       hire_status: ["new", "accepted", "declined", "withdrawn"],
       reel_format: ["short", "long"],
       reel_status: ["processing", "live", "removed"],
-      user_role: ["editor", "hirer", "admin"],
+      user_role: ["editor", "hirer", "admin", "agency"],
     },
   },
 } as const;
