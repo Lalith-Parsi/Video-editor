@@ -27,6 +27,18 @@ npm run dev
 
 Open http://localhost:3000.
 
+### Local database (Supabase)
+
+Needs Docker Desktop running.
+
+```bash
+npm run db:start     # Postgres, Auth, REST, Realtime, Storage, Mailpit
+npx supabase status -o env   # copy API_URL and ANON_KEY into .env.local
+npm run db:stop
+```
+
+`db:start` skips Studio, logs/analytics, image resizing, edge functions and the pooler to save disk space. Use `npm run db:start:full` for everything (Studio at http://127.0.0.1:54323).
+
 Other scripts: `npm run build`, `npm run lint`.
 
 ## Design tokens
