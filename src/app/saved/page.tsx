@@ -4,18 +4,20 @@ import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { HireButton } from "@/components/hire-button";
 import { requireViewer } from "@/lib/auth";
+import { disciplineLabel } from "@/lib/disciplines";
 import { formatTurnaround, formatUsd } from "@/lib/format";
+import { countryFlag, formatLocation } from "@/lib/geo";
 import { createClient } from "@/lib/supabase/server";
 import { availabilityLabel } from "@/lib/validation/editor";
 import { RemoveSavedButton } from "./remove-saved-button";
 
-export const metadata: Metadata = { title: "Saved editors" };
+export const metadata: Metadata = { title: "Saved creators" };
 
 export default function SavedPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
       <h1 className="font-display text-3xl font-bold tracking-tight">
-        Saved editors
+        Saved creators
       </h1>
       <p className="mt-2 text-text-muted">
         Your shortlist. Compare rates and turnaround, then send a request.
@@ -41,7 +43,7 @@ async function SavedList() {
   const { data: saves } = await supabase
     .from("saves")
     .select(
-      "editor_id, created_at, editor_profiles(user_id, handle, headline, rate_min_cents, turnaround_days, availability, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
+      "editor_id, created_at, editor_profiles(user_id, handle, headline, rate_min_cents, turnaround_days, availability, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone))",
     )
     .eq("user_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -67,9 +69,11 @@ async function SavedList() {
         >
           <path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.4 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z" />
         </svg>
-        <h2 className="font-display text-lg font-bold">No saved editors yet</h2>
+        <h2 className="font-display text-lg font-bold">
+          No saved creators yet
+        </h2>
         <p className="max-w-sm text-text-muted">
-          Tap the heart on a reel to keep an editor on your shortlist.
+          Tap the heart on a reel to keep a creator on your shortlist.
         </p>
         <Link
           href="/explore"
@@ -81,6 +85,7 @@ async function SavedList() {
     );
   }
 
+  const now = new Date();
   return (
     <ul className="mt-8 flex flex-col gap-3">
       {editors.map((e) => {
@@ -88,6 +93,8 @@ async function SavedList() {
         const rate = formatUsd(e.rate_min_cents);
         const turnaround = formatTurnaround(e.turnaround_days);
         const availability = availabilityLabel(e.availability);
+        const discipline = disciplineLabel(e.primary_discipline);
+        const location = e.profiles ? formatLocation(e.profiles, now) : null;
         const facts = [
           rate && `From ${rate}`,
           turnaround && `${turnaround} turnaround`,
@@ -110,6 +117,18 @@ async function SavedList() {
               />
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="truncate font-semibold">{name}</span>
+                {(discipline || location) && (
+                  <span className="truncate text-sm text-text-muted">
+                    {discipline}
+                    {discipline && location && " · "}
+                    {location && e.profiles?.country && (
+                      <span aria-hidden="true">
+                        {countryFlag(e.profiles.country)}{" "}
+                      </span>
+                    )}
+                    {location}
+                  </span>
+                )}
                 {e.headline && (
                   <span className="truncate text-sm text-text-muted">
                     {e.headline}
@@ -130,6 +149,8 @@ async function SavedList() {
                   handle: e.handle,
                   name,
                   rateMinCents: e.rate_min_cents,
+                  primaryDiscipline: e.primary_discipline,
+                  timezone: e.profiles?.timezone ?? null,
                 }}
                 signedIn
                 isSelf={e.user_id === viewer.user.id}

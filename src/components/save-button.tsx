@@ -66,7 +66,7 @@ export function SaveButton({
     });
   }
 
-  const label = optimisticSaved ? "Remove from saved" : "Save editor";
+  const label = optimisticSaved ? "Remove from saved" : "Save creator";
 
   if (variant === "pill") {
     return (

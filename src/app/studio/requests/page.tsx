@@ -5,7 +5,9 @@ import { Avatar } from "@/components/avatar";
 import { AnswerButtons } from "@/app/requests/request-buttons";
 import { Fact, formatDate, StatusBadge } from "@/app/requests/request-ui";
 import { requireViewer } from "@/lib/auth";
+import { disciplineLabel } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
+import { countryFlag, formatLocation } from "@/lib/geo";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -49,7 +51,7 @@ async function Inbox() {
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, package, budget_cents, deadline, message, footage_url, status, created_at, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url)",
+      "id, discipline, package, budget_cents, deadline, message, footage_url, status, created_at, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url, company, city, country, timezone)",
     )
     .eq("editor_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -67,6 +69,7 @@ async function Inbox() {
   }
 
   const open = requests.filter((r) => r.status === "new").length;
+  const now = new Date();
 
   return (
     <>
@@ -77,7 +80,12 @@ async function Inbox() {
       </p>
       <ul className="mt-4 flex flex-col gap-3">
         {requests.map((r) => {
-          const hirerName = r.hirer?.name ?? "A Ritmo.ai hirer";
+          const hirerName =
+            [r.hirer?.name?.trim(), r.hirer?.company?.trim()]
+              .filter(Boolean)
+              .join(" · ") || "A Ritmo.ai hirer";
+          const location = r.hirer ? formatLocation(r.hirer, now) : null;
+          const discipline = disciplineLabel(r.discipline);
           const budget = formatUsd(r.budget_cents);
           const deadline = formatDate(r.deadline);
           return (
@@ -97,6 +105,16 @@ async function Inbox() {
                   />
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-semibold">{hirerName}</span>
+                    {location && (
+                      <span className="truncate text-sm text-text-muted">
+                        {r.hirer?.country && (
+                          <span aria-hidden="true">
+                            {countryFlag(r.hirer.country)}{" "}
+                          </span>
+                        )}
+                        {location}
+                      </span>
+                    )}
                     <span className="text-sm text-text-muted">
                       Received {formatDate(r.created_at)}
                     </span>
@@ -105,7 +123,19 @@ async function Inbox() {
                 <StatusBadge status={r.status} />
               </div>
 
-              {r.package && <p className="font-semibold">{r.package}</p>}
+              {(discipline || r.package) && (
+                <div className="flex flex-col gap-1">
+                  {discipline && (
+                    <p className="text-sm text-text-muted">
+                      Looking for:{" "}
+                      <span className="font-semibold text-text">
+                        {discipline}
+                      </span>
+                    </p>
+                  )}
+                  {r.package && <p className="font-semibold">{r.package}</p>}
+                </div>
+              )}
               <p className="whitespace-pre-line">{r.message}</p>
 
               {(budget || deadline || r.footage_url) && (

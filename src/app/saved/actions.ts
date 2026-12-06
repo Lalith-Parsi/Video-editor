@@ -12,9 +12,9 @@ const editorIdSchema = z.guid();
 
 export async function saveEditor(editorId: string): Promise<SaveResult> {
   const parsed = editorIdSchema.safeParse(editorId);
-  if (!parsed.success) return { ok: false, error: "Unknown editor." };
+  if (!parsed.success) return { ok: false, error: "Unknown creator." };
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, error: "Sign in to save editors." };
+  if (!viewer) return { ok: false, error: "Sign in to save creators." };
   if (viewer.user.id === parsed.data) {
     return { ok: false, error: "You can't save yourself." };
   }
@@ -35,9 +35,9 @@ export async function saveEditor(editorId: string): Promise<SaveResult> {
 
 export async function unsaveEditor(editorId: string): Promise<SaveResult> {
   const parsed = editorIdSchema.safeParse(editorId);
-  if (!parsed.success) return { ok: false, error: "Unknown editor." };
+  if (!parsed.success) return { ok: false, error: "Unknown creator." };
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, error: "Sign in to manage saved editors." };
+  if (!viewer) return { ok: false, error: "Sign in to manage saved creators." };
 
   const supabase = await createClient();
   const { error } = await supabase

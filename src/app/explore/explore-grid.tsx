@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { disciplineLabel } from "@/lib/disciplines";
+import { countryFlag, countryName } from "@/lib/geo";
 import type { ExploreFilters, ExploreItem } from "./types";
 import { exploreHref } from "./url";
 
@@ -20,6 +22,10 @@ export function ExploreGrid({
       <ul className="mx-auto grid w-full max-w-5xl grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
         {items.map(({ reel, editor }) => {
           const duration = formatDuration(reel.durationS);
+          const label = disciplineLabel(
+            reel.discipline ?? editor.primaryDiscipline,
+          );
+          const place = editor.city?.trim() || countryName(editor.country);
           return (
             <li key={reel.id}>
               <Link
@@ -56,6 +62,11 @@ export function ExploreGrid({
                     </svg>
                   </div>
                 )}
+                {label && (
+                  <span className="absolute top-2 left-2 max-w-[70%] truncate rounded-pill bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">
+                    {label}
+                  </span>
+                )}
                 {duration && (
                   <span className="absolute top-2 right-2 rounded-pill bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">
                     {duration}
@@ -68,6 +79,16 @@ export function ExploreGrid({
                   <p className="mt-0.5 truncate text-xs text-white/70">
                     {editor.name}
                   </p>
+                  {place && (
+                    <p className="mt-0.5 truncate text-xs text-white/70">
+                      {editor.country && (
+                        <span aria-hidden="true">
+                          {countryFlag(editor.country)}{" "}
+                        </span>
+                      )}
+                      {place}
+                    </p>
+                  )}
                 </div>
               </Link>
             </li>

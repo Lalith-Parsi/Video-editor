@@ -23,6 +23,7 @@ export type ReelActionResult = { ok: true } | { ok: false; error: string };
 
 const FIELDS: CreateReelField[] = [
   "title",
+  "discipline",
   "niche",
   "style",
   "format",
@@ -96,6 +97,7 @@ export async function createReel(
     .insert({
       editor_id: userId,
       title: d.title,
+      discipline: d.discipline ?? null,
       niche: d.niche,
       style: d.style,
       format: d.format,

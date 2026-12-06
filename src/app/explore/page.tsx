@@ -2,16 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getViewer } from "@/lib/auth";
-import { REEL_COLUMNS, toPlayerReels } from "@/lib/reels";
+import {
+  discipline,
+  DISCIPLINES,
+  isDiscipline,
+  type DisciplineSlug,
+} from "@/lib/disciplines";
+import {
+  countryName,
+  formatLocation,
+  isCountryCode,
+  type CountryCode,
+} from "@/lib/geo";
+import { REEL_COLUMNS, toPlayerReels, type ReelRow } from "@/lib/reels";
 import { createClient } from "@/lib/supabase/server";
 import { ExploreFeed } from "./explore-feed";
 import { ExploreGrid } from "./explore-grid";
+import { LocationFilter } from "./location-filter";
 import type { ExploreEditor, ExploreFilters, ExploreItem } from "./types";
 import { exploreHref, type ExploreView } from "./url";
 
 export const metadata: Metadata = {
   title: "Explore reels",
-  description: "Watch editors' reels and hire the one whose work fits.",
+  description:
+    "Watch reels from video editors, motion designers, illustrators and 3D artists worldwide, and hire the one whose work fits.",
 };
 
 const one = (v: string | string[] | undefined) =>
@@ -36,6 +50,11 @@ function ExploreSkeleton() {
           <div key={i} className="h-11 w-24 rounded-pill bg-surface" />
         ))}
       </div>
+      <div className="flex gap-2 px-4 pb-3">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="h-11 w-20 rounded-pill bg-surface" />
+        ))}
+      </div>
       <div className="flex flex-1 items-start justify-center p-4">
         <div className="aspect-[9/16] h-full max-h-full rounded-xl bg-surface" />
       </div>
@@ -43,12 +62,21 @@ function ExploreSkeleton() {
   );
 }
 
+const uniq = (values: (string | null | undefined)[]) =>
+  [...new Set(values.filter((v): v is string => !!v))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+
 async function ExploreBody({
   searchParams,
 }: Pick<PageProps<"/explore">, "searchParams">) {
   const params = await searchParams;
   const formatParam = one(params.format);
+  const disciplineParam = one(params.discipline);
+  const countryParam = one(params.country)?.toUpperCase() ?? null;
   const filters: ExploreFilters = {
+    discipline: isDiscipline(disciplineParam) ? disciplineParam : null,
+    country: isCountryCode(countryParam) ? countryParam : null,
     niche: one(params.niche),
     style: one(params.style),
     format:
@@ -58,17 +86,70 @@ async function ExploreBody({
   const startReelId = one(params.reel);
 
   const supabase = await createClient();
-  const [viewer, { data: rows }] = await Promise.all([
+
+  // Light facet query over live reels: which disciplines, countries, niches and styles exist.
+  const [viewer, { data: facetRows }] = await Promise.all([
     getViewer(),
     supabase
       .from("reels")
-      .select(REEL_COLUMNS)
+      .select(
+        "editor_id, discipline, niche, style, format, editor_profiles(profiles!editor_profiles_user_id_fkey(country))",
+      )
       .eq("status", "live")
       .order("created_at", { ascending: false })
-      .limit(50),
+      .limit(1000),
   ]);
 
-  const reels = await toPlayerReels(supabase, rows ?? []);
+  const facets = (facetRows ?? []).map((r) => ({
+    editorId: r.editor_id,
+    discipline: r.discipline,
+    niche: r.niche,
+    style: r.style,
+    format: r.format,
+    country: r.editor_profiles?.profiles?.country ?? null,
+  }));
+  const inDiscipline = facets.filter(
+    (f) => !filters.discipline || f.discipline === filters.discipline,
+  );
+  // Countries that have live reels (for the chosen discipline), plus the one picked.
+  const countryCodes = uniq([
+    ...inDiscipline.map((f) => f.country),
+    filters.country,
+  ]);
+  const countries = countryCodes
+    .map((code) => ({ code, name: countryName(code) ?? code }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  // Niche/style/format chips come from reels matching the discipline and location,
+  // so a niche or style never hides its own siblings.
+  const scoped = inDiscipline.filter(
+    (f) => !filters.country || f.country === filters.country,
+  );
+  const nicheOptions = uniq([...scoped.map((f) => f.niche), filters.niche]);
+  const styleOptions = uniq([...scoped.map((f) => f.style), filters.style]);
+  const formats = new Set(scoped.map((f) => f.format));
+  if (filters.format) formats.add(filters.format);
+  const countryEditorIds = filters.country
+    ? [...new Set(scoped.map((f) => f.editorId))]
+    : null;
+
+  let rows: ReelRow[] = [];
+  if (!countryEditorIds || countryEditorIds.length) {
+    let query = supabase
+      .from("reels")
+      .select(REEL_COLUMNS)
+      .eq("status", "live");
+    if (filters.discipline) query = query.eq("discipline", filters.discipline);
+    if (filters.niche) query = query.eq("niche", filters.niche);
+    if (filters.style) query = query.eq("style", filters.style);
+    if (filters.format) query = query.eq("format", filters.format);
+    if (countryEditorIds) query = query.in("editor_id", countryEditorIds);
+    const { data } = await query
+      .order("created_at", { ascending: false })
+      .limit(50);
+    rows = data ?? [];
+  }
+
+  const reels = await toPlayerReels(supabase, rows);
   const editorIds = [...new Set(reels.map((r) => r.editorId))];
 
   const [{ data: editorRows }, { data: saveRows }] = await Promise.all([
@@ -76,7 +157,7 @@ async function ExploreBody({
       ? supabase
           .from("editor_profiles")
           .select(
-            "user_id, handle, headline, rate_min_cents, profiles!editor_profiles_user_id_fkey(name, avatar_url)",
+            "user_id, handle, headline, rate_min_cents, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
           )
           .in("user_id", editorIds)
       : Promise.resolve({ data: [] as never[] }),
@@ -89,6 +170,7 @@ async function ExploreBody({
       : Promise.resolve({ data: [] as { editor_id: string }[] }),
   ]);
 
+  const now = new Date();
   const editors = new Map<string, ExploreEditor>(
     (editorRows ?? []).map((e) => [
       e.user_id,
@@ -99,48 +181,91 @@ async function ExploreBody({
         headline: e.headline,
         avatarUrl: e.profiles?.avatar_url ?? null,
         rateMinCents: e.rate_min_cents,
+        primaryDiscipline: e.primary_discipline,
+        country: e.profiles?.country ?? null,
+        city: e.profiles?.city ?? null,
+        timezone: e.profiles?.timezone ?? null,
+        location: e.profiles ? formatLocation(e.profiles, now) : null,
       },
     ]),
   );
   const savedIds = new Set((saveRows ?? []).map((s) => s.editor_id));
 
-  const all: ExploreItem[] = reels.flatMap((reel) => {
+  const items: ExploreItem[] = reels.flatMap((reel) => {
     const editor = editors.get(reel.editorId);
     return editor ? [{ reel, editor, saved: savedIds.has(editor.userId) }] : [];
   });
 
-  // Chip options come from everything loaded, so a filter never hides its own siblings.
-  const uniq = (values: (string | null)[]) =>
-    [...new Set(values.filter((v): v is string => !!v))].sort((a, b) =>
-      a.localeCompare(b),
-    );
-  const nicheOptions = uniq(all.map((i) => i.reel.niche));
-  const styleOptions = uniq(all.map((i) => i.reel.style));
-  const formats = new Set(all.map((i) => i.reel.format));
-
-  const items = all.filter(
-    (i) =>
-      (!filters.niche || i.reel.niche === filters.niche) &&
-      (!filters.style || i.reel.style === filters.style) &&
-      (!filters.format || i.reel.format === filters.format),
-  );
-
-  const hasFilters = !!(filters.niche || filters.style || filters.format);
+  const hasTagFilters = !!(filters.niche || filters.style || filters.format);
+  const hasFilters = !!(hasTagFilters || filters.discipline || filters.country);
   const startIndex = Math.max(
     0,
     items.findIndex((i) => i.reel.id === startReelId),
   );
 
+  // Switching discipline clears niche/style: their options depend on it.
+  const withDiscipline = (discipline: DisciplineSlug | null) =>
+    exploreHref({ ...filters, discipline, niche: null, style: null }, view);
+  const locationHrefs: Record<string, string> = {
+    "": exploreHref({ ...filters, country: null }, view),
+  };
+  for (const c of countries) {
+    locationHrefs[c.code] = exploreHref(
+      { ...filters, country: c.code as CountryCode },
+      view,
+    );
+  }
+  const hiddenParams: Record<string, string> = {};
+  for (const key of ["discipline", "niche", "style", "format"] as const) {
+    const v = filters[key];
+    if (v) hiddenParams[key] = v;
+  }
+  if (view !== "feed") hiddenParams.view = view;
+
+  const showTagRow =
+    formats.size > 0 || nicheOptions.length > 0 || styleOptions.length > 0;
+
   return (
     <>
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
         <nav
-          aria-label="Filter reels"
+          aria-label="Filter by discipline"
           className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]"
         >
           <Chip
-            href={exploreHref({ niche: null, style: null, format: null }, view)}
-            selected={!hasFilters}
+            href={withDiscipline(null)}
+            selected={!filters.discipline}
+            label="All creators"
+          />
+          {DISCIPLINES.map((d) => (
+            <Chip
+              key={d.slug}
+              href={withDiscipline(d.slug)}
+              selected={filters.discipline === d.slug}
+              label={d.plural}
+            />
+          ))}
+        </nav>
+        <LocationFilter
+          value={filters.country}
+          options={countries}
+          hrefs={locationHrefs}
+          hidden={hiddenParams}
+        />
+        <ViewToggle filters={filters} view={view} />
+      </div>
+
+      {showTagRow && (
+        <nav
+          aria-label="Filter reels"
+          className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2 [scrollbar-width:none]"
+        >
+          <Chip
+            href={exploreHref(
+              { ...filters, niche: null, style: null, format: null },
+              view,
+            )}
+            selected={!hasTagFilters}
             label="All"
           />
           {[...formats].sort().map((f) => (
@@ -177,11 +302,10 @@ async function ExploreBody({
             />
           ))}
         </nav>
-        <ViewToggle filters={filters} view={view} />
-      </div>
+      )}
 
       {items.length === 0 ? (
-        <EmptyState hasFilters={hasFilters} />
+        <EmptyState filters={filters} hasFilters={hasFilters} />
       ) : view === "grid" ? (
         <ExploreGrid items={items} filters={filters} />
       ) : (
@@ -285,7 +409,21 @@ function ViewToggle({
   );
 }
 
-function EmptyState({ hasFilters }: { hasFilters: boolean }) {
+function EmptyState({
+  filters,
+  hasFilters,
+}: {
+  filters: ExploreFilters;
+  hasFilters: boolean;
+}) {
+  const who =
+    discipline(filters.discipline)?.plural.toLowerCase() ?? "creators";
+  const where = countryName(filters.country);
+  const title = !hasFilters
+    ? "No reels yet"
+    : where && !filters.niche && !filters.style && !filters.format
+      ? `No ${who} in ${where} yet`
+      : "No reels match these filters";
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
       <svg
@@ -303,13 +441,13 @@ function EmptyState({ hasFilters }: { hasFilters: boolean }) {
         <rect x="6" y="3" width="12" height="18" rx="2" />
         <path d="M10 9.5v5l4-2.5z" />
       </svg>
-      <h2 className="font-display text-xl font-bold">
-        {hasFilters ? "No reels match these filters" : "No reels yet"}
-      </h2>
+      <h2 className="font-display text-xl font-bold">{title}</h2>
       <p className="max-w-sm text-text-muted">
         {hasFilters
-          ? "Try removing a filter to see more editors."
-          : "Editors are uploading their first reels. Check back soon."}
+          ? where
+            ? "Try Anywhere: most creators on Ritmo.ai work remotely, worldwide."
+            : `Try removing a filter to see more ${who}.`
+          : "Video editors, motion designers, illustrators and 3D artists are uploading their first reels. Check back soon."}
       </p>
       {hasFilters && (
         <Link

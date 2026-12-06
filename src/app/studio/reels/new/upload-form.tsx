@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { formatDuration } from "@/components/reel-player";
+import {
+  disciplineLabel,
+  suggestionsFor,
+  type DisciplineSlug,
+} from "@/lib/disciplines";
 import { REEL_LIMITS, videoStorage } from "@/lib/media/video-storage";
 import { createClient } from "@/lib/supabase/client";
 import { createReel } from "../actions";
@@ -118,10 +123,13 @@ export function UploadForm({
   userId,
   used,
   limit,
+  disciplines,
 }: {
   userId: string;
   used: number;
   limit: number;
+  /** The creator's disciplines, primary first. */
+  disciplines: DisciplineSlug[];
 }) {
   const router = useRouter();
   const uid = useId();
@@ -130,6 +138,9 @@ export function UploadForm({
   const [reading, setReading] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<Status>("idle");
+  const [discipline, setDiscipline] = useState<DisciplineSlug>(disciplines[0]);
+  const nicheSuggestions = suggestionsFor([discipline], "niches");
+  const styleSuggestions = suggestionsFor([discipline], "styles");
 
   const atLimit = used >= limit;
   const busy = status !== "idle";
@@ -213,6 +224,7 @@ export function UploadForm({
       niche: text("niche"),
       style: text("style"),
       format: text("format"),
+      discipline,
     });
     if (!meta.success) {
       const fe = z.flattenError(meta.error).fieldErrors;
@@ -267,6 +279,7 @@ export function UploadForm({
       niche: text("niche"),
       style: text("style"),
       format: (text("format") || "short") as "short" | "long",
+      discipline,
       storagePath,
       posterPath,
       durationS: mode === "file" && picked ? picked.durationS : null,
@@ -418,6 +431,32 @@ export function UploadForm({
           <FieldError id={id("title-error")} message={errors.title} />
         </div>
 
+        <div className="flex flex-col gap-2">
+          <label htmlFor={id("discipline")} className="text-sm font-semibold">
+            What does this reel show?
+          </label>
+          <select
+            id={id("discipline")}
+            name="discipline"
+            value={discipline}
+            onChange={(e) =>
+              setDiscipline(e.currentTarget.value as DisciplineSlug)
+            }
+            className={`${inputClass} cursor-pointer`}
+            aria-invalid={Boolean(errors.discipline)}
+            aria-describedby={
+              errors.discipline ? id("discipline-error") : undefined
+            }
+          >
+            {disciplines.map((d) => (
+              <option key={d} value={d}>
+                {disciplineLabel(d)}
+              </option>
+            ))}
+          </select>
+          <FieldError id={id("discipline-error")} message={errors.discipline} />
+        </div>
+
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <label htmlFor={id("niche")} className="text-sm font-semibold">
@@ -428,11 +467,18 @@ export function UploadForm({
               id={id("niche")}
               name="niche"
               maxLength={40}
-              placeholder="Gaming"
+              placeholder={nicheSuggestions[0] ?? "Gaming"}
+              list={id("niche-options")}
+              autoComplete="off"
               className={inputClass}
               aria-invalid={Boolean(errors.niche)}
               aria-describedby={errors.niche ? id("niche-error") : undefined}
             />
+            <datalist id={id("niche-options")}>
+              {nicheSuggestions.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
             <FieldError id={id("niche-error")} message={errors.niche} />
           </div>
           <div className="flex flex-col gap-2">
@@ -444,11 +490,18 @@ export function UploadForm({
               id={id("style")}
               name="style"
               maxLength={40}
-              placeholder="Fast cuts"
+              placeholder={styleSuggestions[0] ?? "Fast cuts"}
+              list={id("style-options")}
+              autoComplete="off"
               className={inputClass}
               aria-invalid={Boolean(errors.style)}
               aria-describedby={errors.style ? id("style-error") : undefined}
             />
+            <datalist id={id("style-options")}>
+              {styleSuggestions.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
             <FieldError id={id("style-error")} message={errors.style} />
           </div>
         </div>

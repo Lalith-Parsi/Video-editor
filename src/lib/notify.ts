@@ -4,13 +4,21 @@ import nodemailer, { type Transporter } from "nodemailer";
 type HireRequestEmail = {
   to: string;
   editorName: string;
-  hirerName: string;
+  hirerName: string | null;
+  hirerCompany: string | null;
+  /** Discipline label, e.g. "Motion designer / Animator". */
+  discipline: string | null;
   summary: string | null;
   budget: string | null;
   deadline: string | null;
   message: string;
   inboxUrl: string;
 };
+
+/** "Name · Company", "Name", "Company" or null. */
+function hirerLabel(name: string | null, company: string | null) {
+  return [name?.trim(), company?.trim()].filter(Boolean).join(" · ") || null;
+}
 
 let transport: Transporter | null = null;
 
@@ -21,7 +29,7 @@ function getTransport(): Transporter | null {
   return transport;
 }
 
-/** Emails an editor about a new hire request. Best-effort: never throws; the in-app inbox still works. */
+/** Emails a creator about a new hire request. Best-effort: never throws; the in-app inbox still works. */
 export async function notifyEditorOfHireRequest(
   email: HireRequestEmail,
 ): Promise<boolean> {
@@ -29,11 +37,13 @@ export async function notifyEditorOfHireRequest(
     const t = getTransport();
     if (!t) return false;
     const from = process.env.MAIL_FROM || "Ritmo.ai <no-reply@ritmo.local>";
+    const hirer = hirerLabel(email.hirerName, email.hirerCompany);
     const lines = [
       `Hi ${email.editorName},`,
       "",
-      `${email.hirerName} wants to hire you on Ritmo.ai.`,
+      `${hirer ?? "A Ritmo.ai hirer"} wants to hire you on Ritmo.ai.`,
       "",
+      email.discipline ? `Looking for: ${email.discipline}` : null,
       email.summary ? `Project: ${email.summary}` : null,
       email.budget ? `Budget: ${email.budget}` : null,
       email.deadline ? `Deadline: ${email.deadline}` : null,
@@ -46,7 +56,7 @@ export async function notifyEditorOfHireRequest(
     await t.sendMail({
       from,
       to: email.to,
-      subject: `New hire request from ${email.hirerName}`,
+      subject: `New hire request from ${hirer ?? "a Ritmo.ai hirer"}`,
       text: lines.join("\n"),
     });
     return true;

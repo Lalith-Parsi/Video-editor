@@ -7,6 +7,8 @@ import { HireButton } from "@/components/hire-button";
 import { ReelPlayer } from "@/components/reel-player";
 import { SaveButton } from "@/components/save-button";
 import { logReelPlay } from "@/lib/client-events";
+import { disciplineLabel } from "@/lib/disciplines";
+import { countryFlag } from "@/lib/geo";
 import type { ExploreItem } from "./types";
 
 function Chevron({ dir }: { dir: "up" | "down" }) {
@@ -117,6 +119,7 @@ export function ExploreFeed({
       {items.map(({ reel, editor, saved }, index) => {
         const isSelf = viewerId === editor.userId;
         const tags = [
+          disciplineLabel(reel.discipline ?? editor.primaryDiscipline),
           reel.niche,
           reel.style,
           reel.format === "short" ? "Short form" : "Long form",
@@ -168,6 +171,16 @@ export function ExploreFeed({
                           {editor.headline}
                         </span>
                       )}
+                      {editor.location && (
+                        <span className="truncate text-sm text-white/75">
+                          {editor.country && (
+                            <span aria-hidden="true">
+                              {countryFlag(editor.country)}{" "}
+                            </span>
+                          )}
+                          {editor.location}
+                        </span>
+                      )}
                     </span>
                   </Link>
                 </div>
@@ -217,6 +230,8 @@ export function ExploreFeed({
                     handle: editor.handle,
                     name: editor.name,
                     rateMinCents: editor.rateMinCents,
+                    primaryDiscipline: editor.primaryDiscipline,
+                    timezone: editor.timezone,
                   }}
                   signedIn={signedIn}
                   className="flex min-h-12 flex-1 items-center justify-center rounded-lg bg-accent px-4 font-bold text-on-accent hover:brightness-110"

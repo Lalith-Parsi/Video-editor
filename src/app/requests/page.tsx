@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { requireViewer } from "@/lib/auth";
+import { disciplineLabel } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { WithdrawButton } from "./request-buttons";
@@ -17,7 +18,7 @@ export default function RequestsPage() {
         Hire requests
       </h1>
       <p className="mt-2 text-text-muted">
-        Requests you&apos;ve sent to editors and where they stand.
+        Requests you&apos;ve sent to creators and where they stand.
       </p>
       <Suspense
         fallback={
@@ -40,7 +41,7 @@ async function SentRequests() {
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, package, budget_cents, deadline, message, footage_url, status, created_at, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
+      "id, discipline, package, budget_cents, deadline, message, footage_url, status, created_at, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
     )
     .eq("hirer_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -50,7 +51,7 @@ async function SentRequests() {
       <div className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-10 text-center">
         <h2 className="font-display text-lg font-bold">No requests yet</h2>
         <p className="max-w-sm text-text-muted">
-          Find an editor whose reels fit your project and tap Hire.
+          Find a creator whose reels fit your project and tap Hire.
         </p>
         <Link
           href="/explore"
@@ -66,9 +67,10 @@ async function SentRequests() {
     <ul className="mt-8 flex flex-col gap-3">
       {requests.map((r) => {
         const ed = r.editor_profiles;
-        const name = ed?.profiles?.name ?? (ed ? `@${ed.handle}` : "Editor");
+        const name = ed?.profiles?.name ?? (ed ? `@${ed.handle}` : "Creator");
         const budget = formatUsd(r.budget_cents);
         const deadline = formatDate(r.deadline);
+        const discipline = disciplineLabel(r.discipline);
         return (
           <li
             key={r.id}
@@ -99,7 +101,19 @@ async function SentRequests() {
               <StatusBadge status={r.status} />
             </div>
 
-            {r.package && <p className="font-semibold">{r.package}</p>}
+            {(discipline || r.package) && (
+              <div className="flex flex-col gap-1">
+                {discipline && (
+                  <p className="text-sm text-text-muted">
+                    Looking for:{" "}
+                    <span className="font-semibold text-text">
+                      {discipline}
+                    </span>
+                  </p>
+                )}
+                {r.package && <p className="font-semibold">{r.package}</p>}
+              </div>
+            )}
             <p className="line-clamp-3 whitespace-pre-line text-text-muted">
               {r.message}
             </p>

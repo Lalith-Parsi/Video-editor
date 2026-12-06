@@ -11,6 +11,10 @@ export type HireButtonProps = {
     handle: string;
     name: string;
     rateMinCents: number | null;
+    /** Preselects the discipline in the hire form. */
+    primaryDiscipline?: string | null;
+    /** IANA time zone, shown as a hint next to the deadline. */
+    timezone?: string | null;
   };
   signedIn: boolean;
   isSelf?: boolean;

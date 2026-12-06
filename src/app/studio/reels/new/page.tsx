@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DISCIPLINE_SLUGS, isDiscipline } from "@/lib/disciplines";
 import { REEL_LIMITS } from "@/lib/media/video-storage";
 import { createClient } from "@/lib/supabase/server";
 import { requireEditor } from "../guard";
@@ -21,8 +22,9 @@ export default function NewReelPage() {
         Upload a reel
       </h1>
       <p className="mt-2 mb-10 text-text-muted">
-        Your best work, up to {REEL_LIMITS.freeMaxDurationS} seconds. Hirers see
-        it on your profile and in the feed.
+        Your best work (an edit, animation, illustration or 3D piece), up to{" "}
+        {REEL_LIMITS.freeMaxDurationS} seconds. Hirers see it on your profile
+        and in the feed.
       </p>
       <Suspense
         fallback={<div className="h-96 animate-pulse rounded-xl bg-surface" />}
@@ -36,17 +38,29 @@ export default function NewReelPage() {
 async function UploadFormLoader() {
   const viewer = await requireEditor("/studio/reels/new");
   const supabase = await createClient();
-  const { count } = await supabase
-    .from("reels")
-    .select("id", { count: "exact", head: true })
-    .eq("editor_id", viewer.user.id)
-    .neq("status", "removed");
+  const [{ count }, { data: editor }] = await Promise.all([
+    supabase
+      .from("reels")
+      .select("id", { count: "exact", head: true })
+      .eq("editor_id", viewer.user.id)
+      .neq("status", "removed"),
+    supabase
+      .from("editor_profiles")
+      .select("primary_discipline, secondary_disciplines")
+      .eq("user_id", viewer.user.id)
+      .maybeSingle(),
+  ]);
+  const disciplines = [
+    editor?.primary_discipline,
+    ...(editor?.secondary_disciplines ?? []),
+  ].filter(isDiscipline);
 
   return (
     <UploadForm
       userId={viewer.user.id}
       used={count ?? 0}
       limit={REEL_LIMITS.freeMaxReels}
+      disciplines={disciplines.length ? disciplines : [...DISCIPLINE_SLUGS]}
     />
   );
 }

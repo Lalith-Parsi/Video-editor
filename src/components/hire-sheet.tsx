@@ -11,13 +11,17 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { sendHireRequest, type HireFormState } from "@/app/requests/actions";
+import { DISCIPLINES, isDiscipline } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
+import { gmtOffsetLabel } from "@/lib/geo";
 
 type Editor = {
   userId: string;
   handle: string;
   name: string;
   rateMinCents: number | null;
+  primaryDiscipline?: string | null;
+  timezone?: string | null;
 };
 
 const DEADLINES = [
@@ -101,6 +105,8 @@ export function HireSheet({
   const [deadlineChoice, setDeadlineChoice] = useState<DeadlineChoice>("");
   const [customDate, setCustomDate] = useState("");
   const [today] = useState(() => localDate());
+  // Client-only (the sheet opens after a click), so the current offset is safe to compute here.
+  const [offset] = useState(() => gmtOffsetLabel(editor.timezone));
   const dialogRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const titleId = `${uid}-title`;
@@ -108,6 +114,11 @@ export function HireSheet({
   const firstName = editor.name.split(" ")[0] || `@${editor.handle}`;
   const rate = formatUsd(editor.rateMinCents);
   const sent = state.status === "success";
+  const defaultDiscipline =
+    state.values.discipline ??
+    (isDiscipline(editor.primaryDiscipline)
+      ? editor.primaryDiscipline
+      : DISCIPLINES[0].slug);
 
   const deadline =
     deadlineChoice === ""
@@ -249,8 +260,32 @@ export function HireSheet({
             )}
 
             <div className="flex flex-col gap-2">
-              <label htmlFor={`${uid}-package`} className="font-semibold">
+              <span id={`${uid}-need`} className="font-semibold">
                 What do you need?
+              </span>
+              <label htmlFor={`${uid}-discipline`} className="sr-only">
+                Kind of creator
+              </label>
+              <select
+                id={`${uid}-discipline`}
+                name="discipline"
+                defaultValue={defaultDiscipline}
+                aria-describedby={`${uid}-need${err.discipline ? ` ${uid}-discipline-error` : ""}`}
+                aria-invalid={!!err.discipline}
+                className={`${inputClass} min-h-12 cursor-pointer`}
+              >
+                {DISCIPLINES.map((d) => (
+                  <option key={d.slug} value={d.slug}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError
+                id={`${uid}-discipline-error`}
+                message={err.discipline}
+              />
+              <label htmlFor={`${uid}-package`} className="sr-only">
+                Project summary
               </label>
               <input
                 id={`${uid}-package`}
@@ -260,9 +295,7 @@ export function HireSheet({
                 defaultValue={state.values.package ?? ""}
                 placeholder="e.g. 4 TikTok edits from a podcast episode"
                 aria-invalid={!!err.package}
-                aria-describedby={
-                  err.package ? `${uid}-package-error` : undefined
-                }
+                aria-describedby={`${uid}-need${err.package ? ` ${uid}-package-error` : ""}`}
                 className={inputClass}
               />
               <FieldError id={`${uid}-package-error`} message={err.package} />
@@ -307,6 +340,11 @@ export function HireSheet({
 
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 font-semibold">Deadline</legend>
+              {offset && (
+                <p className="-mt-1 mb-1 text-sm text-text-muted">
+                  {firstName} is on {offset}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {DEADLINES.map((opt) => {
                   const selected = deadlineChoice === opt.value;

@@ -23,8 +23,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           Sign in
         </h1>
         <p className="mt-2 mb-6 text-text-muted">
-          Editors show their reels. Hirers find the right editor. No password
-          needed.
+          Creators show their reels. Hirers find the right editor, animator,
+          illustrator or 3D artist, anywhere. No password needed.
         </p>
         <Suspense
           fallback={<div className="h-36 animate-pulse rounded-md bg-bg/60" />}

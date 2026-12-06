@@ -17,10 +17,11 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata: Metadata = {
   title: {
-    default: "Ritmo.ai — hire video editors by their reels",
+    default: "Ritmo.ai — hire creative talent by their reels",
     template: "%s · Ritmo.ai",
   },
-  description: "A reel-first hiring marketplace for video editors.",
+  description:
+    "A reel-first hiring marketplace for video editors, motion designers, animators, illustrators and 3D artists worldwide.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DISCIPLINE_SLUGS } from "@/lib/disciplines";
 import { REEL_LIMITS } from "@/lib/media/video-storage";
 
 const LINK_HOSTS = ["youtube.com", "youtu.be", "tiktok.com", "instagram.com"];
@@ -31,6 +32,11 @@ export const reelMetaSchema = z.object({
   niche: optionalTag("niche"),
   style: optionalTag("style"),
   format: z.enum(["short", "long"], { error: "Pick short or long form." }),
+  /** Null/omitted: the database defaults it to the creator's primary discipline. */
+  discipline: z
+    .enum(DISCIPLINE_SLUGS, { error: "Pick what this reel shows." })
+    .nullable()
+    .optional(),
 });
 
 export const createReelSchema = reelMetaSchema
@@ -81,4 +87,4 @@ export const createReelSchema = reelMetaSchema
 
 export type CreateReelInput = z.input<typeof createReelSchema>;
 export type CreateReelField =
-  "title" | "niche" | "style" | "format" | "video" | "sourceUrl";
+  "title" | "discipline" | "niche" | "style" | "format" | "video" | "sourceUrl";

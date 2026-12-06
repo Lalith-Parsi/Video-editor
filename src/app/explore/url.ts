@@ -9,6 +9,8 @@ export function exploreHref(
   reelId?: string | null,
 ): string {
   const params = new URLSearchParams();
+  if (filters.discipline) params.set("discipline", filters.discipline);
+  if (filters.country) params.set("country", filters.country);
   if (filters.niche) params.set("niche", filters.niche);
   if (filters.style) params.set("style", filters.style);
   if (filters.format) params.set("format", filters.format);

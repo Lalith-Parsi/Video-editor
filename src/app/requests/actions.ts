@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getViewer } from "@/lib/auth";
+import { DISCIPLINE_SLUGS, disciplineLabel } from "@/lib/disciplines";
 import { logEvent } from "@/lib/events";
 import { formatUsd } from "@/lib/format";
 import { notifyEditorOfHireRequest } from "@/lib/notify";
@@ -13,7 +14,13 @@ const emptyToUndefined = (v: unknown) =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
 
 const hireRequestSchema = z.object({
-  editorId: z.guid("Unknown editor."),
+  editorId: z.guid("Unknown creator."),
+  discipline: z.preprocess(
+    emptyToUndefined,
+    z
+      .enum(DISCIPLINE_SLUGS, { error: "Pick what kind of creator you need." })
+      .optional(),
+  ),
   package: z
     .string()
     .trim()
@@ -43,9 +50,9 @@ const hireRequestSchema = z.object({
       .optional(),
   ),
   message: z
-    .string({ error: "Tell the editor about your project." })
+    .string({ error: "Tell the creator about your project." })
     .trim()
-    .min(1, "Tell the editor about your project.")
+    .min(1, "Tell the creator about your project.")
     .max(4000, "Keep the brief under 4,000 characters."),
   footageUrl: z.preprocess(
     emptyToUndefined,
@@ -109,23 +116,27 @@ export async function sendHireRequest(
   const supabase = await createClient();
   const { data: editor } = await supabase
     .from("editor_profiles")
-    .select("user_id, handle, profiles!editor_profiles_user_id_fkey(name)")
+    .select(
+      "user_id, handle, primary_discipline, profiles!editor_profiles_user_id_fkey(name)",
+    )
     .eq("user_id", d.editorId)
     .maybeSingle();
   if (!editor) {
     return {
       status: "error",
       values,
-      errors: { form: "That editor isn't available any more." },
+      errors: { form: "That creator isn't available any more." },
     };
   }
   const editorName = editor.profiles?.name ?? `@${editor.handle}`;
+  const discipline = d.discipline ?? editor.primary_discipline;
 
   const { data: inserted, error } = await supabase
     .from("hire_requests")
     .insert({
       hirer_id: viewer.user.id,
       editor_id: d.editorId,
+      discipline,
       package: d.package || null,
       budget_cents: d.budget,
       deadline: d.deadline ?? null,
@@ -150,10 +161,17 @@ export async function sendHireRequest(
       request_id: inserted.id,
     });
     if (to) {
+      const { data: hirer } = await supabase
+        .from("profiles")
+        .select("name, company")
+        .eq("id", viewer.user.id)
+        .maybeSingle();
       await notifyEditorOfHireRequest({
         to,
         editorName: editorName.split(" ")[0],
-        hirerName: viewer.profile?.name ?? "Someone",
+        hirerName: hirer?.name ?? viewer.profile?.name ?? null,
+        hirerCompany: hirer?.company ?? null,
+        discipline: disciplineLabel(discipline),
         summary: d.package || null,
         budget: formatUsd(d.budget),
         deadline: d.deadline ?? null,
