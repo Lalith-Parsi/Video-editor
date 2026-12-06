@@ -127,6 +127,67 @@ export type Database = {
           },
         ];
       };
+      hire_requests: {
+        Row: {
+          budget_cents: number | null;
+          created_at: string;
+          deadline: string | null;
+          description: string | null;
+          editor_id: string;
+          footage_url: string | null;
+          hirer_id: string;
+          id: string;
+          message: string;
+          package: string | null;
+          status: Database["public"]["Enums"]["hire_status"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          budget_cents?: number | null;
+          created_at?: string;
+          deadline?: string | null;
+          description?: string | null;
+          editor_id: string;
+          footage_url?: string | null;
+          hirer_id?: string;
+          id?: string;
+          message: string;
+          package?: string | null;
+          status?: Database["public"]["Enums"]["hire_status"];
+          updated_at?: string;
+        };
+        Update: {
+          budget_cents?: number | null;
+          created_at?: string;
+          deadline?: string | null;
+          description?: string | null;
+          editor_id?: string;
+          footage_url?: string | null;
+          hirer_id?: string;
+          id?: string;
+          message?: string;
+          package?: string | null;
+          status?: Database["public"]["Enums"]["hire_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hire_requests_editor_id_fkey";
+            columns: ["editor_id"];
+            isOneToOne: false;
+            referencedRelation: "editor_profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "hire_requests_hirer_id_fkey";
+            columns: ["hirer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           avatar_url: string | null;
@@ -158,6 +219,128 @@ export type Database = {
         };
         Relationships: [];
       };
+      reel_pairs: {
+        Row: {
+          after_reel_id: string;
+          before_reel_id: string;
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          after_reel_id: string;
+          before_reel_id: string;
+          created_at?: string;
+        };
+        Update: {
+          after_reel_id?: string;
+          before_reel_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reel_pairs_after_reel_id_fkey";
+            columns: ["after_reel_id"];
+            isOneToOne: true;
+            referencedRelation: "reels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reel_pairs_before_reel_id_fkey";
+            columns: ["before_reel_id"];
+            isOneToOne: false;
+            referencedRelation: "reels";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      reels: {
+        Row: {
+          created_at: string;
+          duration_s: number | null;
+          editor_id: string;
+          format: Database["public"]["Enums"]["reel_format"];
+          id: string;
+          niche: string | null;
+          poster_path: string | null;
+          source_url: string | null;
+          status: Database["public"]["Enums"]["reel_status"];
+          storage_path: string | null;
+          style: string | null;
+          title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          duration_s?: number | null;
+          editor_id: string;
+          format?: Database["public"]["Enums"]["reel_format"];
+          id?: string;
+          niche?: string | null;
+          poster_path?: string | null;
+          source_url?: string | null;
+          status?: Database["public"]["Enums"]["reel_status"];
+          storage_path?: string | null;
+          style?: string | null;
+          title: string;
+        };
+        Update: {
+          created_at?: string;
+          duration_s?: number | null;
+          editor_id?: string;
+          format?: Database["public"]["Enums"]["reel_format"];
+          id?: string;
+          niche?: string | null;
+          poster_path?: string | null;
+          source_url?: string | null;
+          status?: Database["public"]["Enums"]["reel_status"];
+          storage_path?: string | null;
+          style?: string | null;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reels_editor_id_fkey";
+            columns: ["editor_id"];
+            isOneToOne: false;
+            referencedRelation: "editor_profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      saves: {
+        Row: {
+          created_at: string;
+          editor_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          editor_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          editor_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "saves_editor_id_fkey";
+            columns: ["editor_id"];
+            isOneToOne: false;
+            referencedRelation: "editor_profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "saves_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -166,6 +349,9 @@ export type Database = {
       [_ in never]: never;
     };
     Enums: {
+      hire_status: "new" | "accepted" | "declined" | "withdrawn";
+      reel_format: "short" | "long";
+      reel_status: "processing" | "live" | "removed";
       user_role: "editor" | "hirer" | "admin";
     };
     CompositeTypes: {
@@ -297,6 +483,9 @@ export const Constants = {
   },
   public: {
     Enums: {
+      hire_status: ["new", "accepted", "declined", "withdrawn"],
+      reel_format: ["short", "long"],
+      reel_status: ["processing", "live", "removed"],
       user_role: ["editor", "hirer", "admin"],
     },
   },
