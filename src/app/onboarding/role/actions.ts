@@ -21,5 +21,5 @@ export async function chooseRole(formData: FormData) {
     .from("events")
     .insert({ user_id: viewer.user.id, type: "role_chosen", target_id: role });
   revalidatePath("/", "layout");
-  redirect(role === "editor" ? "/onboarding/editor" : "/explore");
+  redirect(role === "editor" ? "/onboarding/editor" : "/onboarding/hirer");
 }

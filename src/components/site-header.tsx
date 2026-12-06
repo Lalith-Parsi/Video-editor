@@ -41,7 +41,8 @@ export async function SiteHeader() {
       {viewer ? (
         <>
           {(!viewer.profile?.role ||
-            (viewer.profile.role === "editor" && !viewer.editorHandle)) && (
+            (viewer.profile.role === "editor" && !viewer.editorHandle) ||
+            (viewer.profile.role === "hirer" && !viewer.profile.name)) && (
             <Link
               href={nextPathFor(viewer)}
               className="flex min-h-11 items-center rounded-pill px-3 font-semibold text-accent"

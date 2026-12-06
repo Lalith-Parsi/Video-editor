@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { DISCIPLINE_SLUGS } from "@/lib/disciplines";
+import { isCountryCode, isTimeZone } from "@/lib/geo";
 
 export const RESERVED_HANDLES = new Set([
   "admin",
@@ -59,7 +61,64 @@ const tagList = (label: string, { min = 0, max = 10 } = {}) =>
         .max(max, `Add up to ${max} ${label}.`),
     );
 
+/** ISO alpha-2 country code from the location picker; "" -> null when optional. */
+export const countryField = (required: boolean) =>
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(
+      (v) => (v === "" ? !required : isCountryCode(v)),
+      required
+        ? "Pick your country from the list."
+        : "Pick a country from the list.",
+    )
+    .transform((v) => v || null);
+
+export const cityField = z
+  .string()
+  .trim()
+  .max(80, "Keep the city under 80 characters.")
+  .transform((v) => v || null);
+
+export const timezoneField = z
+  .string()
+  .trim()
+  .max(64, "Pick a time zone from the list.")
+  .refine((v) => v === "" || isTimeZone(v), "Pick a time zone from the list.")
+  .transform((v) => v || null);
+
+export const primaryDisciplineField = z.enum(DISCIPLINE_SLUGS, {
+  error: "Pick what you mainly do.",
+});
+
+/** Comma-joined slugs (the action joins the multi-value FormData field). */
+export const secondaryDisciplinesField = z
+  .string()
+  .transform((s) => [
+    ...new Set(
+      s
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
+    ),
+  ])
+  .pipe(
+    z
+      .array(
+        z.enum(DISCIPLINE_SLUGS, {
+          error: "Pick from the listed disciplines.",
+        }),
+      )
+      .max(4, "Pick up to 4 other disciplines."),
+  );
+
 export const editorProfileSchema = z.object({
+  primaryDiscipline: primaryDisciplineField,
+  secondaryDisciplines: secondaryDisciplinesField,
+  country: countryField(true),
+  city: cityField,
+  timezone: timezoneField,
   name: z
     .string()
     .trim()

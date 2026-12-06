@@ -6,13 +6,13 @@ import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EditorForm } from "./editor-form";
 
-export const metadata: Metadata = { title: "Your editor profile" };
+export const metadata: Metadata = { title: "Set up your creator profile" };
 
 export default function EditorOnboardingPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
       <h1 className="font-display text-3xl font-bold tracking-tight">
-        Your editor profile
+        Set up your creator profile
       </h1>
       <p className="mt-2 mb-10 text-text-muted">
         This is what hirers see next to your reels. You can change it any time.
@@ -51,6 +51,11 @@ async function EditorFormLoader() {
     turnaroundDays:
       ep?.turnaround_days != null ? String(ep.turnaround_days) : "",
     availability: ep?.availability ?? "",
+    primaryDiscipline: ep?.primary_discipline ?? "",
+    secondaryDisciplines: ep?.secondary_disciplines.join(",") ?? "",
+    country: viewer.profile.country ?? "",
+    city: viewer.profile.city ?? "",
+    timezone: viewer.profile.timezone ?? "",
   };
 
   return (

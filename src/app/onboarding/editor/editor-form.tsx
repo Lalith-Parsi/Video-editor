@@ -1,6 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { DisciplinePicker } from "@/components/discipline-picker";
+import { LocationFields } from "@/components/location-fields";
+import { suggestionsFor } from "@/lib/disciplines";
 import { AVAILABILITY } from "@/lib/validation/editor";
 import { saveEditorProfile, type EditorFormState } from "./actions";
 
@@ -55,6 +58,77 @@ function Field({ name, label, hint, state, children }: FieldProps) {
   );
 }
 
+const MAX_SUGGESTIONS = 12;
+
+function splitTags(value: string) {
+  return value
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+/** Comma-separated tag input with clickable suggestion chips that append to it. */
+function TagField({
+  name,
+  label,
+  hint,
+  state,
+  suggestions,
+}: {
+  name: "niches" | "styles" | "tools";
+  label: string;
+  hint: string;
+  state: EditorFormState;
+  suggestions: string[];
+}) {
+  const [value, setValue] = useState(state.values[name] ?? "");
+  const present = new Set(splitTags(value).map((t) => t.toLowerCase()));
+  const remaining = suggestions
+    .filter((s) => !present.has(s.toLowerCase()))
+    .slice(0, MAX_SUGGESTIONS);
+  const id = `f-${name}`;
+
+  return (
+    <Field name={name} label={label} hint={hint} state={state}>
+      {(p) => (
+        <>
+          <input
+            {...p}
+            defaultValue={undefined}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          {remaining.length > 0 && (
+            <ul
+              aria-label={`Suggested ${label.toLowerCase()}`}
+              className="flex flex-wrap gap-2"
+            >
+              {remaining.map((s) => (
+                <li key={s}>
+                  <button
+                    type="button"
+                    aria-controls={id}
+                    aria-label={`Add ${s} to ${label.toLowerCase()}`}
+                    onClick={() =>
+                      setValue((v) => [...splitTags(v), s].join(", "))
+                    }
+                    className="inline-flex min-h-11 items-center rounded-pill border border-dashed border-border px-4 text-sm text-text-muted transition-colors hover:border-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <span aria-hidden="true" className="mr-1">
+                      +
+                    </span>
+                    {s}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Field>
+  );
+}
+
 export function EditorForm({
   initial,
   isEdit,
@@ -75,6 +149,34 @@ export function EditorForm({
       noValidate
       className="flex flex-col gap-8"
     >
+      <EditorFields state={state} />
+
+      {state.errors.form && (
+        <p role="alert" className="text-sm text-danger">
+          {state.errors.form}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="min-h-12 rounded-lg bg-accent px-8 font-bold text-on-accent disabled:opacity-60 sm:self-start"
+      >
+        {pending ? "Saving…" : isEdit ? "Save changes" : "Create my profile"}
+      </button>
+    </form>
+  );
+}
+
+/** Remounted with the form (its `key`), so discipline state resets to the submitted values. */
+function EditorFields({ state }: { state: EditorFormState }) {
+  const [disciplines, setDisciplines] = useState<(string | null)[]>(() => [
+    state.values.primaryDiscipline || null,
+    ...splitTags(state.values.secondaryDisciplines ?? ""),
+  ]);
+
+  return (
+    <>
       <fieldset className="flex flex-col gap-5">
         <legend className="mb-4 font-display text-lg font-bold">
           About you
@@ -107,7 +209,7 @@ export function EditorForm({
         <Field
           name="headline"
           label="Headline"
-          hint="One line, e.g. “Fast-cut gaming editor for YouTube”."
+          hint="One line, e.g. “Fast-cut gaming editor for YouTube” or “Stylized Blender product renders”."
           state={state}
         >
           {(p) => <input {...p} maxLength={120} />}
@@ -115,7 +217,7 @@ export function EditorForm({
         <Field
           name="bio"
           label="Bio"
-          hint="Optional. Who you edit for and how you work."
+          hint="Optional. Who you work with and how you work."
           state={state}
         >
           {(p) => (
@@ -127,36 +229,57 @@ export function EditorForm({
             />
           )}
         </Field>
+        <LocationFields
+          defaultCountry={state.values.country}
+          defaultCity={state.values.city}
+          defaultTimezone={state.values.timezone}
+          errors={{
+            country: state.errors.country,
+            city: state.errors.city,
+            timezone: state.errors.timezone,
+          }}
+          countryRequired
+        />
       </fieldset>
 
       <fieldset className="flex flex-col gap-5">
         <legend className="mb-4 font-display text-lg font-bold">
           Your work
         </legend>
-        <Field
+        <DisciplinePicker
+          defaultPrimary={state.values.primaryDiscipline}
+          defaultSecondaries={splitTags(
+            state.values.secondaryDisciplines ?? "",
+          )}
+          errors={{
+            primaryDiscipline: state.errors.primaryDiscipline,
+            secondaryDisciplines: state.errors.secondaryDisciplines,
+          }}
+          onChange={(primary, secondaries) =>
+            setDisciplines([primary, ...secondaries])
+          }
+        />
+        <TagField
           name="niches"
           label="Niches"
-          hint="Comma-separated, e.g. Gaming, Podcasts, Ads."
+          hint="Comma-separated, or tap a suggestion."
           state={state}
-        >
-          {(p) => <input {...p} />}
-        </Field>
-        <Field
+          suggestions={suggestionsFor(disciplines, "niches")}
+        />
+        <TagField
           name="styles"
           label="Styles"
-          hint="Optional, e.g. Fast cuts, Captions, Color grade."
+          hint="Optional. Comma-separated, or tap a suggestion."
           state={state}
-        >
-          {(p) => <input {...p} />}
-        </Field>
-        <Field
+          suggestions={suggestionsFor(disciplines, "styles")}
+        />
+        <TagField
           name="tools"
           label="Tools"
-          hint="Optional, e.g. Premiere Pro, After Effects, DaVinci Resolve."
+          hint="Optional. Comma-separated, or tap a suggestion."
           state={state}
-        >
-          {(p) => <input {...p} />}
-        </Field>
+          suggestions={suggestionsFor(disciplines, "tools")}
+        />
         <Field
           name="languages"
           label="Languages"
@@ -203,20 +326,6 @@ export function EditorForm({
           )}
         </Field>
       </fieldset>
-
-      {state.errors.form && (
-        <p role="alert" className="text-sm text-danger">
-          {state.errors.form}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="min-h-12 rounded-lg bg-accent px-8 font-bold text-on-accent disabled:opacity-60 sm:self-start"
-      >
-        {pending ? "Saving…" : isEdit ? "Save changes" : "Create my profile"}
-      </button>
-    </form>
+    </>
   );
 }

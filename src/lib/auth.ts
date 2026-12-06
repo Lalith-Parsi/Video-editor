@@ -15,7 +15,7 @@ export async function getViewer() {
   const [{ data: profile }, { data: editor }] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, name, avatar_url, role, country")
+      .select("id, name, avatar_url, role, country, city, timezone, company")
       .eq("id", user.id)
       .maybeSingle(),
     supabase
@@ -37,7 +37,7 @@ export function nextPathFor(viewer: NonNullable<Viewer>): string {
       ? `/@${viewer.editorHandle}`
       : "/onboarding/editor";
   }
-  return "/explore";
+  return viewer.profile?.name ? "/explore" : "/onboarding/hirer";
 }
 
 /** Redirects to /login when signed out. */

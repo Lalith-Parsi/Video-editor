@@ -11,13 +11,13 @@ export const metadata: Metadata = {
 const OPTIONS = [
   {
     role: "editor",
-    title: "I'm an editor",
-    body: "Show your reels, set your rates and get hired.",
+    title: "I'm a creator",
+    body: "Editor, animator, illustrator or 3D artist: show your reels, set your rates and get hired.",
   },
   {
     role: "hirer",
     title: "I'm hiring",
-    body: "Browse editors by their work and send a brief.",
+    body: "Browse creators by their work and send a brief.",
   },
 ] as const;
 

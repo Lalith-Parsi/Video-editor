@@ -7,8 +7,10 @@ import { HireButton } from "@/components/hire-button";
 import { SaveButton } from "@/components/save-button";
 import { ReelGrid } from "@/components/reel-grid";
 import { getViewer } from "@/lib/auth";
+import { disciplineLabel } from "@/lib/disciplines";
 import { logEvent } from "@/lib/events";
 import { formatTurnaround, formatUsd } from "@/lib/format";
+import { countryFlag, formatLocation } from "@/lib/geo";
 import { REEL_COLUMNS, toPlayerReels } from "@/lib/reels";
 import { createClient } from "@/lib/supabase/server";
 import { availabilityLabel } from "@/lib/validation/editor";
@@ -20,7 +22,7 @@ const getEditor = cache(async (rawHandle: string) => {
   const { data } = await supabase
     .from("editor_profiles")
     .select(
-      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, profiles!editor_profiles_user_id_fkey(name, avatar_url, country)",
+      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, primary_discipline, secondary_disciplines, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
     )
     .eq("handle", handle)
     .maybeSingle();
@@ -130,6 +132,15 @@ async function EditorProfile({
   const rate = formatUsd(editor.rate_min_cents);
   const turnaround = formatTurnaround(editor.turnaround_days);
   const availability = availabilityLabel(editor.availability);
+  const primaryLabel = disciplineLabel(editor.primary_discipline);
+  const secondaryLabels = editor.secondary_disciplines
+    .filter((s) => s !== editor.primary_discipline)
+    .map(disciplineLabel)
+    .filter((l): l is string => Boolean(l));
+  // request-time: the GMT offset depends on today's date
+  const location = editor.profiles ? formatLocation(editor.profiles) : null;
+  const flag = countryFlag(editor.profiles?.country);
+  const identityLine = [primaryLabel, location].filter(Boolean).join(" · ");
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
@@ -144,11 +155,30 @@ async function EditorProfile({
           <h1 className="font-display text-3xl leading-tight font-bold tracking-tight">
             {name}
           </h1>
+          {identityLine && (
+            <p className="text-sm font-semibold text-text">
+              {flag && location && (
+                <span aria-hidden="true" className="mr-1.5">
+                  {flag}
+                </span>
+              )}
+              {identityLine}
+            </p>
+          )}
+          {secondaryLabels.length > 0 && (
+            <ul aria-label="Also does" className="flex flex-wrap gap-1.5">
+              {secondaryLabels.map((l) => (
+                <li
+                  key={l}
+                  className="rounded-pill border border-border px-2.5 py-0.5 text-xs text-text-muted"
+                >
+                  {l}
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="text-text-muted">{editor.headline}</p>
-          <p className="text-sm text-text-muted">
-            @{editor.handle}
-            {editor.profiles?.country ? ` · ${editor.profiles.country}` : ""}
-          </p>
+          <p className="text-sm text-text-muted">@{editor.handle}</p>
         </div>
         {isOwner && (
           <Link
@@ -235,6 +265,8 @@ async function EditorProfile({
               handle: editor.handle,
               name,
               rateMinCents: editor.rate_min_cents,
+              primaryDiscipline: editor.primary_discipline,
+              timezone: editor.profiles?.timezone ?? null,
             }}
             signedIn={Boolean(viewer)}
           />

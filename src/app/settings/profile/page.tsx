@@ -3,7 +3,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { requireViewer } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { BasicsForm } from "./basics-form";
+import { DisciplinesForm } from "./disciplines-form";
 
 export const metadata: Metadata = { title: "Profile settings" };
 
@@ -14,7 +16,7 @@ export default function ProfileSettingsPage() {
         Profile settings
       </h1>
       <p className="mt-2 mb-10 text-text-muted">
-        Your photo and name appear on your profile and in messages.
+        Your photo, name and location appear on your profile and in messages.
       </p>
       <Suspense
         fallback={<div className="h-96 animate-pulse rounded-xl bg-surface" />}
@@ -29,6 +31,19 @@ async function ProfileSettings() {
   const viewer = await requireViewer("/settings/profile");
   const profile = viewer.profile;
   const fallback = viewer.user.email ?? "?";
+  const isCreator = profile?.role === "editor";
+  const isHirer = profile?.role === "hirer";
+
+  const { data: ep } =
+    isCreator && viewer.editorHandle
+      ? await (
+          await createClient()
+        )
+          .from("editor_profiles")
+          .select("primary_discipline, secondary_disciplines")
+          .eq("user_id", viewer.user.id)
+          .maybeSingle()
+      : { data: null };
 
   return (
     <div className="flex flex-col gap-10">
@@ -51,28 +66,66 @@ async function ProfileSettings() {
         <BasicsForm
           initial={{
             name: profile?.name ?? "",
+            ...(isHirer ? { company: profile?.company ?? "" } : {}),
             country: profile?.country ?? "",
+            city: profile?.city ?? "",
+            timezone: profile?.timezone ?? "",
           }}
+          showCompany={isHirer}
+          countryRequired={isCreator}
         />
       </section>
 
-      {profile?.role === "editor" && viewer.editorHandle && (
+      {ep && (
+        <section
+          aria-labelledby="disciplines-heading"
+          className="flex flex-col gap-4"
+        >
+          <h2
+            id="disciplines-heading"
+            className="font-display text-lg font-bold"
+          >
+            Disciplines
+          </h2>
+          <DisciplinesForm
+            initial={{
+              primaryDiscipline: ep.primary_discipline,
+              secondaryDisciplines: ep.secondary_disciplines.join(","),
+            }}
+          />
+        </section>
+      )}
+
+      {isCreator && !viewer.editorHandle && (
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-text-muted">
+          Finish{" "}
+          <Link
+            href="/onboarding/editor"
+            className="font-semibold text-text underline"
+          >
+            setting up your creator profile
+          </Link>{" "}
+          to choose your disciplines, rates and niches.
+        </p>
+      )}
+
+      {isCreator && viewer.editorHandle && (
         <section
           aria-labelledby="editor-heading"
           className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-6"
         >
           <h2 id="editor-heading" className="font-display text-lg font-bold">
-            Editor profile
+            Creator profile
           </h2>
           <p className="text-sm text-text-muted">
-            Headline, rates, niches and availability live on your editor
+            Headline, rates, niches and availability live on your creator
             profile.
           </p>
           <Link
             href="/onboarding/editor"
             className="inline-flex min-h-11 w-fit items-center justify-center rounded-pill border border-border px-5 text-sm font-semibold hover:border-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            Edit editor profile
+            Edit creator profile
           </Link>
         </section>
       )}

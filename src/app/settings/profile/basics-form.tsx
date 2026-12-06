@@ -1,19 +1,28 @@
 "use client";
 
 import { useActionState } from "react";
+import { LocationFields } from "@/components/location-fields";
 import { updateProfileBasics, type ProfileBasicsState } from "./actions";
 
 const inputClass =
   "min-h-12 w-full rounded-md border border-border bg-bg px-4 text-text placeholder:text-text-muted/70 focus:border-accent focus:outline-none aria-[invalid=true]:border-danger";
 
-export function BasicsForm({ initial }: { initial: Record<string, string> }) {
+export function BasicsForm({
+  initial,
+  showCompany,
+  countryRequired,
+}: {
+  initial: Record<string, string>;
+  showCompany: boolean;
+  countryRequired: boolean;
+}) {
   const [state, action, pending] = useActionState<ProfileBasicsState, FormData>(
     updateProfileBasics,
     { values: initial, errors: {} },
   );
 
   const nameError = state.errors.name;
-  const countryError = state.errors.country;
+  const companyError = state.errors.company;
 
   return (
     // key resets uncontrolled inputs to the submitted values after a save
@@ -43,29 +52,44 @@ export function BasicsForm({ initial }: { initial: Record<string, string> }) {
           </p>
         )}
       </div>
-      <div className="flex flex-col gap-2">
-        <label htmlFor="f-country" className="text-sm font-semibold">
-          Country
-        </label>
-        <input
-          id="f-country"
-          name="country"
-          defaultValue={state.values.country ?? ""}
-          autoComplete="country-name"
-          maxLength={56}
-          aria-invalid={Boolean(countryError)}
-          aria-describedby={countryError ? "f-country-error" : "f-country-hint"}
-          className={inputClass}
-        />
-        <p id="f-country-hint" className="text-xs text-text-muted">
-          Optional.
-        </p>
-        {countryError && (
-          <p id="f-country-error" className="text-sm text-danger">
-            {countryError}
+      {showCompany && (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="f-company" className="text-sm font-semibold">
+            Company or channel
+          </label>
+          <input
+            id="f-company"
+            name="company"
+            defaultValue={state.values.company ?? ""}
+            autoComplete="organization"
+            maxLength={80}
+            aria-invalid={Boolean(companyError)}
+            aria-describedby={
+              companyError ? "f-company-hint f-company-error" : "f-company-hint"
+            }
+            className={inputClass}
+          />
+          <p id="f-company-hint" className="text-xs text-text-muted">
+            Optional.
           </p>
-        )}
-      </div>
+          {companyError && (
+            <p id="f-company-error" className="text-sm text-danger">
+              {companyError}
+            </p>
+          )}
+        </div>
+      )}
+      <LocationFields
+        defaultCountry={state.values.country}
+        defaultCity={state.values.city}
+        defaultTimezone={state.values.timezone}
+        errors={{
+          country: state.errors.country,
+          city: state.errors.city,
+          timezone: state.errors.timezone,
+        }}
+        countryRequired={countryRequired}
+      />
       {state.errors.form && (
         <p role="alert" className="text-sm text-danger">
           {state.errors.form}

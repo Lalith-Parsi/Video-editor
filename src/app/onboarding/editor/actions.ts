@@ -24,6 +24,11 @@ export async function saveEditorProfile(
       .filter(([k]) => !k.startsWith("$")) // skip Next.js internal action fields
       .map(([k, v]) => [k, typeof v === "string" ? v : ""]),
   );
+  // multi-value checkbox field: keep every value, comma-joined
+  values.secondaryDisciplines = formData
+    .getAll("secondaryDisciplines")
+    .filter((v): v is string => typeof v === "string")
+    .join(",");
 
   const viewer = await requireViewer("/onboarding/editor");
   if (viewer.profile?.role !== "editor") redirect("/onboarding/role");
@@ -53,7 +58,12 @@ export async function saveEditorProfile(
 
   const { error: nameError } = await supabase
     .from("profiles")
-    .update({ name: d.name })
+    .update({
+      name: d.name,
+      country: d.country,
+      city: d.city,
+      timezone: d.timezone,
+    })
     .eq("id", viewer.user.id);
 
   const { error } = await supabase.from("editor_profiles").upsert({
@@ -68,6 +78,10 @@ export async function saveEditorProfile(
     rate_min_cents: d.rate,
     turnaround_days: d.turnaroundDays,
     availability: d.availability,
+    primary_discipline: d.primaryDiscipline,
+    secondary_disciplines: d.secondaryDisciplines.filter(
+      (s) => s !== d.primaryDiscipline,
+    ),
   });
 
   if (error?.code === "23505") {
