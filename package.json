@@ -14,9 +14,12 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
     "db:seed": "node scripts/seed/seed.mjs",
-    "db:seed:clear": "node scripts/seed/clear.mjs"
+    "db:seed:clear": "node scripts/seed/clear.mjs",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@huggingface/transformers": "^4.3.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "@types/nodemailer": "^8.0.2",
