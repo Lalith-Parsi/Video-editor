@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Design tokens — Sprint 0 */
+@theme {
+  /* Colors */
+  --color-bg: #0e0e10;
+  --color-surface: #1a1a1f;
+  --color-border: #2a2a31;
+  --color-text: #f4f4f5;
+  --color-text-muted: #a1a1aa;
+  --color-accent: #d4f55a;
+  --color-on-accent: #0e0e10;
+  --color-danger: #f87171;
+  --color-success: #4ade80;
+
+  /* Fonts (CSS variables set by next/font in layout.tsx) */
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* Radii: 8 / 12 / 14 / 20 / 999 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* Spacing base: 4px (p-1 = 4px, p-4 = 16px, ...) */
+  --spacing: 4px;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
