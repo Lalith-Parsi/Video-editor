@@ -1,0 +1,126 @@
+import { z } from "zod";
+
+export const RESERVED_HANDLES = new Set([
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "e",
+  "editor",
+  "editors",
+  "explore",
+  "help",
+  "hire",
+  "hirer",
+  "login",
+  "logout",
+  "me",
+  "new",
+  "onboarding",
+  "settings",
+  "signin",
+  "signup",
+  "support",
+  "www",
+]);
+
+export const AVAILABILITY = [
+  { value: "available", label: "Available now" },
+  { value: "limited", label: "Limited availability" },
+  { value: "booked", label: "Fully booked" },
+] as const;
+
+export const availabilityLabel = (value: string | null) =>
+  AVAILABILITY.find((a) => a.value === value)?.label ?? null;
+
+const emptyToUndefined = (v: unknown) =>
+  typeof v === "string" && v.trim() === "" ? undefined : v;
+
+/** "Gaming, Podcasts , gaming" -> ["Gaming", "Podcasts"] */
+const tagList = (label: string, { min = 0, max = 10 } = {}) =>
+  z
+    .string()
+    .transform((s) => {
+      const seen = new Set<string>();
+      return s
+        .split(",")
+        .map((t) => t.trim().replace(/\s+/g, " "))
+        .filter((t) => {
+          const key = t.toLowerCase();
+          if (!t || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    })
+    .pipe(
+      z
+        .array(z.string().max(40, `Keep each ${label} under 40 characters.`))
+        .min(min, `Add at least ${min} ${label}.`)
+        .max(max, `Add up to ${max} ${label}.`),
+    );
+
+export const editorProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter your name.")
+    .max(80, "Keep your name under 80 characters."),
+  handle: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((h) => h.replace(/^@/, ""))
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^[a-z0-9_]{3,30}$/,
+          "Use 3–30 lowercase letters, numbers or underscores.",
+        )
+        .refine(
+          (h) => !RESERVED_HANDLES.has(h),
+          "That handle is reserved. Pick another.",
+        ),
+    ),
+  headline: z
+    .string()
+    .trim()
+    .min(1, "Add a one-line headline.")
+    .max(120, "Keep the headline under 120 characters."),
+  bio: z.string().trim().max(2000, "Keep the bio under 2,000 characters."),
+  niches: tagList("niche", { min: 1 }),
+  styles: tagList("style"),
+  tools: tagList("tool"),
+  languages: tagList("language", { min: 1 }),
+  rate: z
+    .preprocess(
+      emptyToUndefined,
+      z.coerce.number({ error: "Enter a starting rate in US dollars." }),
+    )
+    .pipe(
+      z
+        .number()
+        .min(1, "Enter a starting rate of at least $1.")
+        .max(100000, "That rate looks too high."),
+    )
+    .transform((dollars) => Math.round(dollars * 100)),
+  turnaroundDays: z
+    .preprocess(
+      emptyToUndefined,
+      z.coerce.number({ error: "Enter a turnaround in days." }),
+    )
+    .pipe(
+      z
+        .number()
+        .int("Use whole days.")
+        .min(1, "Turnaround is at least 1 day.")
+        .max(90, "Turnaround is at most 90 days."),
+    ),
+  availability: z.enum(
+    AVAILABILITY.map((a) => a.value) as [string, ...string[]],
+    { error: "Pick your availability." },
+  ),
+});
+
+export type EditorProfileInput = z.input<typeof editorProfileSchema>;
+export type EditorProfileFields = keyof EditorProfileInput;

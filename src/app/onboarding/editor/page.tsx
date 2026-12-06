@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { requireViewer } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { EditorForm } from "./editor-form";
+
+export const metadata: Metadata = { title: "Your editor profile" };
+
+export default function EditorOnboardingPage() {
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
+      <h1 className="font-display text-3xl font-bold tracking-tight">
+        Your editor profile
+      </h1>
+      <p className="mt-2 mb-10 text-text-muted">
+        This is what hirers see next to your reels. You can change it any time.
+      </p>
+      <Suspense
+        fallback={<div className="h-96 animate-pulse rounded-xl bg-surface" />}
+      >
+        <EditorFormLoader />
+      </Suspense>
+    </main>
+  );
+}
+
+async function EditorFormLoader() {
+  const viewer = await requireViewer("/onboarding/editor");
+  if (!viewer.profile?.role) redirect("/onboarding/role");
+  if (viewer.profile.role !== "editor") redirect("/");
+
+  const supabase = await createClient();
+  const { data: ep } = await supabase
+    .from("editor_profiles")
+    .select("*")
+    .eq("user_id", viewer.user.id)
+    .maybeSingle();
+
+  const initial: Record<string, string> = {
+    name: viewer.profile.name ?? "",
+    handle: ep?.handle ?? "",
+    headline: ep?.headline ?? "",
+    bio: ep?.bio ?? "",
+    niches: ep?.niches.join(", ") ?? "",
+    styles: ep?.styles.join(", ") ?? "",
+    tools: ep?.tools.join(", ") ?? "",
+    languages: ep?.languages.join(", ") ?? "",
+    rate: ep?.rate_min_cents != null ? String(ep.rate_min_cents / 100) : "",
+    turnaroundDays:
+      ep?.turnaround_days != null ? String(ep.turnaround_days) : "",
+    availability: ep?.availability ?? "",
+  };
+
+  return <EditorForm initial={initial} isEdit={Boolean(ep)} />;
+}
