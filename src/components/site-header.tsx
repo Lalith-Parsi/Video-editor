@@ -1,17 +1,24 @@
 import Link from "next/link";
+import { Avatar } from "@/components/avatar";
+import { NavLinks } from "@/components/nav-links";
 import { getViewer, nextPathFor } from "@/lib/auth";
 
 function Shell({ children }: { children?: React.ReactNode }) {
   return (
     <header className="border-b border-border">
-      <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-6">
+      <div className="mx-auto flex min-h-16 w-full max-w-5xl flex-wrap items-center justify-between gap-x-4 px-6 py-2">
         <Link
           href="/"
           className="font-display text-xl font-bold tracking-tight"
         >
           Ritmo.ai
         </Link>
-        <nav className="flex items-center gap-3 text-sm">{children}</nav>
+        <nav
+          aria-label="Main"
+          className="flex flex-wrap items-center gap-1 text-sm"
+        >
+          {children}
+        </nav>
       </div>
     </header>
   );
@@ -26,22 +33,42 @@ export async function SiteHeader() {
 
   return (
     <Shell>
+      <NavLinks
+        role={viewer?.profile?.role}
+        hasEditorProfile={Boolean(viewer?.editorHandle)}
+        signedIn={Boolean(viewer)}
+      />
       {viewer ? (
         <>
+          {(!viewer.profile?.role ||
+            (viewer.profile.role === "editor" && !viewer.editorHandle)) && (
+            <Link
+              href={nextPathFor(viewer)}
+              className="flex min-h-11 items-center rounded-pill px-3 font-semibold text-accent"
+            >
+              Finish setup
+            </Link>
+          )}
           <Link
             href={
               viewer.editorHandle
                 ? `/@${viewer.editorHandle}`
-                : nextPathFor(viewer)
+                : "/settings/profile"
             }
-            className="rounded-pill px-3 py-2 text-text-muted hover:text-text"
+            aria-label={viewer.editorHandle ? "My profile" : "Profile settings"}
+            className="ml-1 flex min-h-11 items-center"
           >
-            {viewer.editorHandle ? "My profile" : "Finish setup"}
+            <Avatar
+              name={viewer.profile?.name ?? null}
+              fallback={viewer.user.email ?? "?"}
+              url={viewer.profile?.avatar_url}
+              size={32}
+            />
           </Link>
           <form action="/auth/signout" method="post">
             <button
               type="submit"
-              className="min-h-10 rounded-pill border border-border px-4 font-semibold hover:border-text-muted"
+              className="ml-1 min-h-10 rounded-pill border border-border px-4 font-semibold hover:border-text-muted"
             >
               Sign out
             </button>
@@ -50,7 +77,7 @@ export async function SiteHeader() {
       ) : (
         <Link
           href="/login"
-          className="flex min-h-10 items-center rounded-pill bg-accent px-4 font-bold text-on-accent"
+          className="ml-2 flex min-h-10 items-center rounded-pill bg-accent px-4 font-bold text-on-accent"
         >
           Sign in
         </Link>

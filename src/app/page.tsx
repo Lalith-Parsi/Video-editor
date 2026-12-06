@@ -7,14 +7,14 @@ export default function Home() {
     <main className="flex flex-1 items-center justify-center p-6">
       <section className="w-full max-w-xl rounded-xl border border-border bg-surface p-10">
         <span className="inline-block rounded-pill bg-accent px-3 py-1 text-xs font-semibold text-on-accent">
-          Sprint 1
+          Sprint 2
         </span>
         <h1 className="mt-6 font-display text-4xl font-bold tracking-tight">
           Hire video editors by their reels
         </h1>
         <p className="mt-3 text-text-muted">
-          Editors set up a profile with their niches, tools and rates. Reels,
-          search and hiring come next.
+          Watch editors&apos; reels, flip between raw footage and the finished
+          cut, shortlist the ones you like and send a hire request.
         </p>
         <Suspense
           fallback={<div className="mt-8 h-12 w-40 rounded-lg bg-bg/60" />}
@@ -28,29 +28,31 @@ export default function Home() {
 
 async function HomeCta() {
   const viewer = await getViewer();
-  const cta = viewer
-    ? {
-        href: nextPathFor(viewer),
-        label: viewer.profile?.role ? "Go to my profile" : "Finish setting up",
-      }
-    : { href: "/login", label: "Get started" };
+  const cta = !viewer
+    ? { href: "/login", label: "Get started" }
+    : !viewer.profile?.role ||
+        (viewer.profile.role === "editor" && !viewer.editorHandle)
+      ? { href: nextPathFor(viewer), label: "Finish setting up" }
+      : viewer.profile.role === "editor"
+        ? { href: "/studio/reels", label: "Go to my studio" }
+        : null;
 
   return (
-    <>
-      {!(viewer && viewer.profile?.role === "hirer") && (
+    <div className="mt-8 flex flex-wrap gap-3">
+      <Link
+        href="/explore"
+        className="inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-bold text-on-accent"
+      >
+        Browse editors
+      </Link>
+      {cta && (
         <Link
           href={cta.href}
-          className="mt-8 inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-bold text-on-accent"
+          className="inline-flex min-h-12 items-center rounded-lg border border-border px-6 font-semibold hover:border-text-muted"
         >
           {cta.label}
         </Link>
       )}
-      {viewer?.profile?.role === "hirer" && (
-        <p className="mt-8 rounded-md border border-border p-4 text-sm text-text-muted">
-          You&apos;re signed in as a hirer. Browsing editors arrives in the next
-          sprint.
-        </p>
-      )}
-    </>
+    </div>
   );
 }

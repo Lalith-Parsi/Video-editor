@@ -2,7 +2,7 @@
 
 Ritmo.ai is a reel-first hiring marketplace for video editors. Clients browse editors by their reels — the work comes first — then hire, brief and pay them in one place.
 
-**Status:** Sprint 1 — accounts and editor profiles (local Supabase).
+**Status:** Sprint 2 — reels, reel player, profile photos and hiring (local Supabase, no payments yet).
 
 - Plan: https://claude.ai/artifact/Ako91FpWHyf7WC6oDevxob
 - Roadmap: https://claude.ai/artifact/VgVjrmYPpk6ZezjEpdoFPW
@@ -55,6 +55,13 @@ Other scripts: `npm run build`, `npm run lint`.
 - **Onboarding:** `/onboarding/role` (editor or hirer, locked once chosen), `/onboarding/editor` (zod-validated; handles are unique, lowercase, 3–30 chars).
 - **Public profile:** `/@handle` (rewritten to `/e/[handle]`).
 - **Database:** `supabase/migrations/` — `profiles`, `editor_profiles`, `events`, a sign-up trigger, row-level security. Regenerate types with `npm run db:types`.
+
+## Sprint 2: reels and hiring
+
+- **Profile photos:** upload in editor onboarding or `/settings/profile`; cropped to a square in the browser and stored in the `avatars` bucket.
+- **Reels:** `/studio/reels/new` (video ≤60 s and ≤100 MB on the free plan, or a YouTube/TikTok/Instagram link), `/studio/reels` (delete, before/after pairing). Limits are also enforced in the database (max 10 reels). Video access goes through `src/lib/media/video-storage.ts` so Cloudflare Stream can replace Supabase Storage later.
+- **Reel player:** autoplays muted when in view (not with reduced motion), tap to play/pause, mute button, seekable progress bar, keys Space/K, M, ←/→, before/after toggle.
+- **Hiring:** `/explore` feed and grid with niche/style/format filters, save editors (`/saved`), send a hire request (sign-in required), hirer view `/requests`, editor inbox `/studio/requests` with accept/decline. Editors get an email in the local inbox (http://127.0.0.1:54324). Payments and escrow come later.
 
 ## Design tokens
 

@@ -37,7 +37,7 @@ export function nextPathFor(viewer: NonNullable<Viewer>): string {
       ? `/@${viewer.editorHandle}`
       : "/onboarding/editor";
   }
-  return "/";
+  return "/explore";
 }
 
 /** Redirects to /login when signed out. */

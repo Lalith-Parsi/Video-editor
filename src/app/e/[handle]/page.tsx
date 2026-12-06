@@ -3,8 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
 import { Avatar } from "@/components/avatar";
+import { HireButton } from "@/components/hire-button";
+import { SaveButton } from "@/components/save-button";
+import { ReelGrid } from "@/components/reel-grid";
 import { getViewer } from "@/lib/auth";
+import { logEvent } from "@/lib/events";
 import { formatTurnaround, formatUsd } from "@/lib/format";
+import { REEL_COLUMNS, toPlayerReels } from "@/lib/reels";
 import { createClient } from "@/lib/supabase/server";
 import { availabilityLabel } from "@/lib/validation/editor";
 
@@ -15,7 +20,7 @@ const getEditor = cache(async (rawHandle: string) => {
   const { data } = await supabase
     .from("editor_profiles")
     .select(
-      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, profiles(name, avatar_url, country)",
+      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, profiles!editor_profiles_user_id_fkey(name, avatar_url, country)",
     )
     .eq("handle", handle)
     .maybeSingle();
@@ -102,19 +107,26 @@ async function EditorProfile({
 
   const viewer = await getViewer();
   const isOwner = viewer?.user.id === editor.user_id;
-  if (viewer && !isOwner) {
-    const supabase = await createClient();
-    await supabase
-      .from("events")
-      .insert({
-        user_id: viewer.user.id,
-        type: "profile_view",
-        target_id: editor.user_id,
-      });
-  }
+  if (viewer && !isOwner) await logEvent("profile_view", editor.user_id);
+
+  const supabase = await createClient();
+  const { data: saved } = viewer
+    ? await supabase
+        .from("saves")
+        .select("editor_id")
+        .eq("user_id", viewer.user.id)
+        .eq("editor_id", editor.user_id)
+        .maybeSingle()
+    : { data: null };
+  const { data: reelRows } = await supabase
+    .from("reels")
+    .select(REEL_COLUMNS)
+    .eq("editor_id", editor.user_id)
+    .eq("status", "live")
+    .order("created_at", { ascending: false });
+  const reels = await toPlayerReels(supabase, reelRows ?? []);
 
   const name = editor.profiles?.name ?? `@${editor.handle}`;
-  const firstName = name.split(" ")[0];
   const rate = formatUsd(editor.rate_min_cents);
   const turnaround = formatTurnaround(editor.turnaround_days);
   const availability = availabilityLabel(editor.availability);
@@ -173,31 +185,36 @@ async function EditorProfile({
       <section className="mt-10">
         <div className="flex items-baseline justify-between">
           <h2 className="font-display text-lg font-bold">Reels</h2>
-          <span className="text-sm text-text-muted">Coming soon</span>
-        </div>
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <li
-              key={i}
-              className="flex aspect-[9/16] flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-surface/60 text-text-muted"
+          {isOwner && (
+            <Link
+              href="/studio/reels"
+              className="text-sm text-text-muted hover:text-text"
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M8 5v14l11-7z" fill="currentColor" />
-              </svg>
-              <span className="text-xs">Reel slot</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-text-muted">
-          {isOwner
-            ? "Reel uploads arrive in the next sprint."
-            : `${firstName}'s reels will show here soon.`}
-        </p>
+              Manage reels
+            </Link>
+          )}
+        </div>
+        {reels.length > 0 ? (
+          <div className="mt-4">
+            <ReelGrid reels={reels} />
+          </div>
+        ) : isOwner ? (
+          <div className="mt-4 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-12 text-center">
+            <p className="text-text-muted">
+              Hirers decide in seconds. Show them your best edit.
+            </p>
+            <Link
+              href="/studio/reels/new"
+              className="flex min-h-12 items-center rounded-lg bg-accent px-6 font-bold text-on-accent"
+            >
+              Upload your first reel
+            </Link>
+          </div>
+        ) : (
+          <p className="mt-4 rounded-xl border border-dashed border-border px-6 py-12 text-center text-text-muted">
+            No reels yet.
+          </p>
+        )}
       </section>
 
       {!isOwner && (
@@ -206,14 +223,21 @@ async function EditorProfile({
             <span className="text-xs text-text-muted">Starting at</span>
             <span className="text-lg font-bold">{rate ?? "Ask"}</span>
           </div>
-          <button
-            type="button"
-            disabled
-            title="Hiring opens in a later sprint"
-            className="min-h-12 rounded-lg bg-accent px-7 font-bold text-on-accent opacity-60"
-          >
-            Hire {firstName} · soon
-          </button>
+          <SaveButton
+            editorId={editor.user_id}
+            initialSaved={Boolean(saved)}
+            signedIn={Boolean(viewer)}
+            variant="pill"
+          />
+          <HireButton
+            editor={{
+              userId: editor.user_id,
+              handle: editor.handle,
+              name,
+              rateMinCents: editor.rate_min_cents,
+            }}
+            signedIn={Boolean(viewer)}
+          />
         </div>
       )}
     </main>
