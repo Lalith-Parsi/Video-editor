@@ -346,7 +346,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      hire_request_editor_email: {
+        Args: { request_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       hire_status: "new" | "accepted" | "declined" | "withdrawn";

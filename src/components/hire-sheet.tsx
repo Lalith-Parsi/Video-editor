@@ -1,0 +1,414 @@
+"use client";
+
+import Link from "next/link";
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { sendHireRequest, type HireFormState } from "@/app/requests/actions";
+import { formatUsd } from "@/lib/format";
+
+type Editor = {
+  userId: string;
+  handle: string;
+  name: string;
+  rateMinCents: number | null;
+};
+
+const DEADLINES = [
+  { value: "", label: "Flexible" },
+  { value: "3", label: "3 days" },
+  { value: "7", label: "1 week" },
+  { value: "14", label: "2 weeks" },
+  { value: "custom", label: "Pick a date" },
+] as const;
+
+type DeadlineChoice = (typeof DEADLINES)[number]["value"];
+
+/** YYYY-MM-DD in the visitor's time zone, `days` from today. */
+function localDate(days = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const initialState: HireFormState = { status: "idle", values: {}, errors: {} };
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function CloseIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="text-sm text-danger">
+      {message}
+    </p>
+  );
+}
+
+export function HireSheet({
+  editor,
+  onClose,
+}: {
+  editor: Editor;
+  onClose: () => void;
+}) {
+  const [state, formAction, pending] = useActionState(
+    sendHireRequest,
+    initialState,
+  );
+  const [deadlineChoice, setDeadlineChoice] = useState<DeadlineChoice>("");
+  const [customDate, setCustomDate] = useState("");
+  const [today] = useState(() => localDate());
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const titleId = `${uid}-title`;
+
+  const firstName = editor.name.split(" ")[0] || `@${editor.handle}`;
+  const rate = formatUsd(editor.rateMinCents);
+  const sent = state.status === "success";
+
+  const deadline =
+    deadlineChoice === ""
+      ? ""
+      : deadlineChoice === "custom"
+        ? customDate
+        : localDate(Number(deadlineChoice));
+
+  // Lock page scroll and move focus into the sheet while it's open.
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const first =
+      dialogRef.current?.querySelector<HTMLElement>("[data-autofocus]");
+    first?.focus();
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  // After sending, focus the confirmation's close button.
+  useEffect(() => {
+    if (sent) {
+      dialogRef.current?.querySelector<HTMLElement>("[data-done]")?.focus();
+    }
+  }, [sent]);
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key !== "Tab" || !dialogRef.current) return;
+    const items = [
+      ...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+    ];
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  const err = state.errors;
+  const inputClass =
+    "w-full rounded-md border border-border bg-bg px-3 py-3 text-base text-text placeholder:text-text-muted/70 focus:border-accent focus:outline-none aria-invalid:border-danger";
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div
+        className="absolute inset-0 bg-black/70"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={onKeyDown}
+        className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto rounded-t-xl border border-border bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-xl"
+      >
+        <div
+          className="mx-auto mb-4 h-1 w-10 rounded-pill bg-border sm:hidden"
+          aria-hidden="true"
+        />
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2
+              id={titleId}
+              className="font-display text-2xl font-bold tracking-tight"
+            >
+              {sent ? "Request sent" : `Hire ${firstName}`}
+            </h2>
+            {!sent && (
+              <p className="mt-1 text-sm text-text-muted">
+                @{editor.handle}
+                {rate ? ` · Starts at ${rate}` : ""}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mt-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-pill text-text-muted hover:bg-bg hover:text-text"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        {sent ? (
+          <div className="flex flex-col items-center gap-4 py-8 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent text-on-accent">
+              <CheckIcon />
+            </div>
+            <p className="text-lg font-semibold" role="status">
+              Request sent to {state.editorName ?? editor.name}
+            </p>
+            <p className="max-w-sm text-sm text-text-muted">
+              {firstName} will see it in their inbox and can accept or decline.
+              You can follow it on your requests page.
+            </p>
+            <div className="mt-2 flex w-full flex-col gap-3 sm:flex-row">
+              <Link
+                href="/requests"
+                className="flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-5 font-semibold hover:border-text-muted"
+              >
+                View my requests
+              </Link>
+              <button
+                type="button"
+                data-done
+                onClick={onClose}
+                className="min-h-12 flex-1 rounded-lg bg-accent px-5 font-bold text-on-accent hover:brightness-110"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form action={formAction} className="mt-5 flex flex-col gap-5">
+            <input type="hidden" name="editorId" value={editor.userId} />
+            <input type="hidden" name="deadline" value={deadline} />
+
+            {err.form && (
+              <p
+                role="alert"
+                className="rounded-md border border-danger/40 px-3 py-2 text-sm text-danger"
+              >
+                {err.form}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${uid}-package`} className="font-semibold">
+                What do you need?
+              </label>
+              <input
+                id={`${uid}-package`}
+                name="package"
+                data-autofocus
+                maxLength={120}
+                defaultValue={state.values.package ?? ""}
+                placeholder="e.g. 4 TikTok edits from a podcast episode"
+                aria-invalid={!!err.package}
+                aria-describedby={
+                  err.package ? `${uid}-package-error` : undefined
+                }
+                className={inputClass}
+              />
+              <FieldError id={`${uid}-package-error`} message={err.package} />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${uid}-budget`} className="font-semibold">
+                Budget{" "}
+                <span className="font-normal text-text-muted">
+                  (USD, optional)
+                </span>
+              </label>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+                  aria-hidden="true"
+                >
+                  $
+                </span>
+                <input
+                  id={`${uid}-budget`}
+                  name="budget"
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  step="any"
+                  defaultValue={state.values.budget ?? ""}
+                  placeholder={
+                    editor.rateMinCents
+                      ? String(Math.round(editor.rateMinCents / 100))
+                      : "250"
+                  }
+                  aria-invalid={!!err.budget}
+                  aria-describedby={
+                    err.budget ? `${uid}-budget-error` : undefined
+                  }
+                  className={`${inputClass} pl-7`}
+                />
+              </div>
+              <FieldError id={`${uid}-budget-error`} message={err.budget} />
+            </div>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 font-semibold">Deadline</legend>
+              <div className="flex flex-wrap gap-2">
+                {DEADLINES.map((opt) => {
+                  const selected = deadlineChoice === opt.value;
+                  return (
+                    <button
+                      key={opt.value || "none"}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setDeadlineChoice(opt.value)}
+                      className={`min-h-11 rounded-pill border px-4 text-sm font-semibold transition-colors ${
+                        selected
+                          ? "border-accent bg-accent text-on-accent"
+                          : "border-border hover:border-text-muted"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {deadlineChoice === "custom" && (
+                <div className="mt-1 flex flex-col gap-2">
+                  <label
+                    htmlFor={`${uid}-date`}
+                    className="text-sm text-text-muted"
+                  >
+                    Deliver by
+                  </label>
+                  <input
+                    id={`${uid}-date`}
+                    type="date"
+                    min={today}
+                    value={customDate}
+                    onChange={(e) => setCustomDate(e.target.value)}
+                    aria-invalid={!!err.deadline}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+              <FieldError id={`${uid}-deadline-error`} message={err.deadline} />
+            </fieldset>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${uid}-message`} className="font-semibold">
+                Brief
+              </label>
+              <textarea
+                id={`${uid}-message`}
+                name="message"
+                required
+                maxLength={4000}
+                rows={5}
+                defaultValue={state.values.message ?? ""}
+                placeholder={`Tell ${firstName} about the project: platform, length, style, references.`}
+                aria-invalid={!!err.message}
+                aria-describedby={
+                  err.message ? `${uid}-message-error` : undefined
+                }
+                className={`${inputClass} resize-y`}
+              />
+              <FieldError id={`${uid}-message-error`} message={err.message} />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${uid}-footage`} className="font-semibold">
+                Footage link{" "}
+                <span className="font-normal text-text-muted">(optional)</span>
+              </label>
+              <input
+                id={`${uid}-footage`}
+                name="footageUrl"
+                type="url"
+                inputMode="url"
+                defaultValue={state.values.footageUrl ?? ""}
+                placeholder="https://drive.google.com/…"
+                aria-invalid={!!err.footageUrl}
+                aria-describedby={
+                  err.footageUrl ? `${uid}-footage-error` : undefined
+                }
+                className={inputClass}
+              />
+              <FieldError
+                id={`${uid}-footage-error`}
+                message={err.footageUrl}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={pending}
+              className="min-h-12 rounded-lg bg-accent px-5 text-base font-bold text-on-accent hover:brightness-110 disabled:opacity-60"
+            >
+              {pending ? "Sending…" : "Send request"}
+            </button>
+            <p className="text-center text-xs text-text-muted">
+              Payments and escrow are coming later. Sending a request
+              doesn&apos;t charge you.
+            </p>
+          </form>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}

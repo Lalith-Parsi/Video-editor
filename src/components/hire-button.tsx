@@ -1,0 +1,69 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { loginHref } from "@/components/save-button";
+import { HireSheet } from "@/components/hire-sheet";
+
+export type HireButtonProps = {
+  editor: {
+    userId: string;
+    handle: string;
+    name: string;
+    rateMinCents: number | null;
+  };
+  signedIn: boolean;
+  isSelf?: boolean;
+  className?: string;
+};
+
+export function HireButton({
+  editor,
+  signedIn,
+  isSelf = false,
+  className,
+}: HireButtonProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  // Remount the sheet each time it opens so a sent form starts fresh.
+  const [session, setSession] = useState(0);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  if (isSelf) return null;
+
+  const firstName = editor.name.split(" ")[0] || `@${editor.handle}`;
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          if (!signedIn) {
+            router.push(loginHref());
+            return;
+          }
+          setSession((s) => s + 1);
+          setOpen(true);
+        }}
+        className={
+          className ??
+          "flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 font-bold text-on-accent hover:brightness-110"
+        }
+      >
+        Hire {firstName}
+      </button>
+      {open && (
+        <HireSheet
+          key={session}
+          editor={editor}
+          onClose={() => {
+            setOpen(false);
+            buttonRef.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
