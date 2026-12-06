@@ -5,13 +5,14 @@ import { videoStorage } from "@/lib/media/video-storage";
 export type ReelRow = Database["public"]["Tables"]["reels"]["Row"];
 
 export const REEL_COLUMNS =
-  "id, editor_id, storage_path, title, niche, style, format, duration_s, poster_path, source_url, status, created_at";
+  "id, editor_id, storage_path, title, niche, style, format, discipline, duration_s, poster_path, source_url, status, created_at";
 
 /** Everything the ReelPlayer needs; plain data so it can cross the server/client boundary. */
 export type PlayerReel = {
   id: string;
   editorId: string;
   title: string;
+  discipline: string | null;
   niche: string | null;
   style: string | null;
   format: "short" | "long";
@@ -34,6 +35,7 @@ export function toPlayerReel(
     id: row.id,
     editorId: row.editor_id,
     title: row.title,
+    discipline: row.discipline,
     niche: row.niche,
     style: row.style,
     format: row.format,

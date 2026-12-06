@@ -34,6 +34,25 @@ export type Database = {
   };
   public: {
     Tables: {
+      disciplines: {
+        Row: {
+          label: string;
+          slug: string;
+          sort: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          label: string;
+          slug: string;
+          sort?: number;
+        };
+        Update: {
+          label?: string;
+          slug?: string;
+          sort?: number;
+        };
+        Relationships: [];
+      };
       editor_profiles: {
         Row: {
           availability: string | null;
@@ -44,7 +63,9 @@ export type Database = {
           languages: string[];
           niches: string[];
           plan: string;
+          primary_discipline: string;
           rate_min_cents: number | null;
+          secondary_disciplines: string[];
           styles: string[];
           tools: string[];
           turnaround_days: number | null;
@@ -61,7 +82,9 @@ export type Database = {
           languages?: string[];
           niches?: string[];
           plan?: string;
+          primary_discipline?: string;
           rate_min_cents?: number | null;
+          secondary_disciplines?: string[];
           styles?: string[];
           tools?: string[];
           turnaround_days?: number | null;
@@ -77,7 +100,9 @@ export type Database = {
           languages?: string[];
           niches?: string[];
           plan?: string;
+          primary_discipline?: string;
           rate_min_cents?: number | null;
+          secondary_disciplines?: string[];
           styles?: string[];
           tools?: string[];
           turnaround_days?: number | null;
@@ -85,6 +110,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "editor_profiles_primary_discipline_fkey";
+            columns: ["primary_discipline"];
+            isOneToOne: false;
+            referencedRelation: "disciplines";
+            referencedColumns: ["slug"];
+          },
           {
             foreignKeyName: "editor_profiles_user_id_fkey";
             columns: ["user_id"];
@@ -133,6 +165,7 @@ export type Database = {
           created_at: string;
           deadline: string | null;
           description: string | null;
+          discipline: string | null;
           editor_id: string;
           footage_url: string | null;
           hirer_id: string;
@@ -148,6 +181,7 @@ export type Database = {
           created_at?: string;
           deadline?: string | null;
           description?: string | null;
+          discipline?: string | null;
           editor_id: string;
           footage_url?: string | null;
           hirer_id?: string;
@@ -162,6 +196,7 @@ export type Database = {
           created_at?: string;
           deadline?: string | null;
           description?: string | null;
+          discipline?: string | null;
           editor_id?: string;
           footage_url?: string | null;
           hirer_id?: string;
@@ -172,6 +207,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "hire_requests_discipline_fkey";
+            columns: ["discipline"];
+            isOneToOne: false;
+            referencedRelation: "disciplines";
+            referencedColumns: ["slug"];
+          },
           {
             foreignKeyName: "hire_requests_editor_id_fkey";
             columns: ["editor_id"];
@@ -191,31 +233,43 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null;
+          city: string | null;
+          company: string | null;
           country: string | null;
           created_at: string;
           email: string | null;
           id: string;
+          is_demo: boolean;
           name: string | null;
           role: Database["public"]["Enums"]["user_role"] | null;
+          timezone: string | null;
         };
         ComputedFields: never;
         Insert: {
           avatar_url?: string | null;
+          city?: string | null;
+          company?: string | null;
           country?: string | null;
           created_at?: string;
           email?: string | null;
           id: string;
+          is_demo?: boolean;
           name?: string | null;
           role?: Database["public"]["Enums"]["user_role"] | null;
+          timezone?: string | null;
         };
         Update: {
           avatar_url?: string | null;
+          city?: string | null;
+          company?: string | null;
           country?: string | null;
           created_at?: string;
           email?: string | null;
           id?: string;
+          is_demo?: boolean;
           name?: string | null;
           role?: Database["public"]["Enums"]["user_role"] | null;
+          timezone?: string | null;
         };
         Relationships: [];
       };
@@ -256,6 +310,7 @@ export type Database = {
       reels: {
         Row: {
           created_at: string;
+          discipline: string | null;
           duration_s: number | null;
           editor_id: string;
           format: Database["public"]["Enums"]["reel_format"];
@@ -271,6 +326,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          discipline?: string | null;
           duration_s?: number | null;
           editor_id: string;
           format?: Database["public"]["Enums"]["reel_format"];
@@ -285,6 +341,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          discipline?: string | null;
           duration_s?: number | null;
           editor_id?: string;
           format?: Database["public"]["Enums"]["reel_format"];
@@ -298,6 +355,13 @@ export type Database = {
           title?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "reels_discipline_fkey";
+            columns: ["discipline"];
+            isOneToOne: false;
+            referencedRelation: "disciplines";
+            referencedColumns: ["slug"];
+          },
           {
             foreignKeyName: "reels_editor_id_fkey";
             columns: ["editor_id"];
