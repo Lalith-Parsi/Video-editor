@@ -2,7 +2,7 @@ import Link from "next/link";
 import { disciplineLabel } from "@/lib/disciplines";
 import { countryFlag, countryName } from "@/lib/geo";
 import type { ExploreFilters, ExploreItem } from "./types";
-import { exploreHref } from "./url";
+import { exploreHref, type ExploreSearch } from "./url";
 
 function formatDuration(s: number | null): string | null {
   if (s == null) return null;
@@ -13,9 +13,12 @@ function formatDuration(s: number | null): string | null {
 export function ExploreGrid({
   items,
   filters,
+  search = null,
 }: {
   items: ExploreItem[];
   filters: ExploreFilters;
+  /** smart search to keep when opening a reel in the feed */
+  search?: ExploreSearch | null;
 }) {
   return (
     <div className="flex-1 overflow-y-auto">
@@ -29,7 +32,7 @@ export function ExploreGrid({
           return (
             <li key={reel.id}>
               <Link
-                href={exploreHref(filters, "feed", reel.id)}
+                href={exploreHref(filters, "feed", reel.id, search)}
                 className="group relative block aspect-[9/16] overflow-hidden rounded-lg bg-surface focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {reel.posterUrl ? (

@@ -3,8 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { RecommendedTalent } from "@/components/ai/recommended-talent";
 import {
+  keywordScore,
+  searchKeywords,
+} from "@/lib/ai/features/smart-search-rules";
+import {
   AGENCY_SERVICES,
   AGENCY_SERVICE_SLUGS,
+  serviceLabel,
   type AgencyServiceSlug,
   type TalentKind,
 } from "@/lib/agencies";
@@ -29,6 +34,16 @@ import { ExploreFeed } from "./explore-feed";
 import { ExploreGrid } from "./explore-grid";
 import { LocationFilter } from "./location-filter";
 import {
+  likeLiteral,
+  readSearch,
+  searchChips,
+  semanticScores,
+  toExploreSearch,
+  type ActiveSearch,
+  type SearchMode,
+} from "./search";
+import { SearchBar } from "./search-bar";
+import {
   BUDGET_CAPS,
   isBudgetCap,
   type AgencyCard,
@@ -40,7 +55,10 @@ import {
   defaultView,
   emptyFilters,
   exploreHref,
+  isSearchKey,
+  type ExploreSearch,
   type ExploreView,
+  type SearchKey,
 } from "./url";
 
 export const metadata: Metadata = {
@@ -160,6 +178,77 @@ const uniq = (values: (string | null | undefined)[]) =>
     a.localeCompare(b),
   );
 
+/** Intersection of two optional id lists (null = no constraint). */
+const intersect = (a: string[] | null, b: string[] | null): string[] | null =>
+  a && b ? a.filter((id) => b.includes(id)) : (a ?? b);
+
+/** Stable sort by score, highest first (missing scores last). */
+function byScore<T>(list: T[], score: (t: T) => number | undefined): T[] {
+  return list
+    .map((t, i) => ({ t, i, s: score(t) ?? Number.NEGATIVE_INFINITY }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.t);
+}
+
+/** Search UI pieces shared by the creator and agency views. */
+function searchUi({
+  search,
+  applied,
+  filters,
+  urlKind,
+  view,
+  mode,
+}: {
+  search: ActiveSearch | null;
+  applied: ReadonlySet<SearchKey>;
+  filters: ExploreFilters;
+  urlKind: TalentKind;
+  view: ExploreView;
+  mode: SearchMode | null;
+}) {
+  const clearView = filters.kind === urlKind ? view : defaultView(urlKind);
+  const clearHref = exploreHref({ ...filters, kind: urlKind }, clearView);
+  const chips = search ? searchChips(search.filters, applied) : [];
+  return (
+    <SearchBar
+      q={search?.q ?? null}
+      hidden={urlKind === "agency" ? { kind: "agency" } : {}}
+      chips={chips.map((c) => ({
+        ...c,
+        href:
+          chips.length === 1
+            ? clearHref
+            : c.key === "kind"
+              ? exploreHref(
+                  { ...filters, kind: urlKind },
+                  clearView,
+                  null,
+                  toExploreSearch(search, ["kind"]),
+                )
+              : exploreHref(
+                  filters,
+                  view,
+                  null,
+                  toExploreSearch(search, [c.key]),
+                ),
+      }))}
+      clearHref={clearHref}
+      mode={mode}
+      parser={search?.parser ?? null}
+    />
+  );
+}
+
+/** Hidden inputs that keep the search when a no-JS filter form is submitted. */
+function searchHidden(
+  search: ActiveSearch | null,
+  overriding: SearchKey,
+): Record<string, string> {
+  const s = toExploreSearch(search, [overriding]);
+  if (!s?.q) return {};
+  return { q: s.q, qx: [...s.qx].sort().join(",") };
+}
+
 async function ExploreBody({
   searchParams,
 }: Pick<PageProps<"/explore">, "searchParams">) {
@@ -167,7 +256,20 @@ async function ExploreBody({
   const formatParam = one(params.format);
   const disciplineParam = one(params.discipline);
   const countryParam = one(params.country)?.toUpperCase() ?? null;
-  const kind: TalentKind = one(params.kind) === "agency" ? "agency" : "creator";
+  const urlKind: TalentKind =
+    one(params.kind) === "agency" ? "agency" : "creator";
+
+  const viewer = await getViewer();
+  const supabase = await createClient();
+  const search = await readSearch(
+    params,
+    viewer ? { supabase, userId: viewer.user.id } : null,
+  );
+  const sf = search?.filters ?? null;
+  // An explicit kind in the URL wins; otherwise "agency" in the search switches views.
+  const kind: TalentKind =
+    urlKind === "agency" || sf?.kind === "agency" ? "agency" : "creator";
+
   const servicesParam = (one(params.services) ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -200,9 +302,8 @@ async function ExploreBody({
       : defaultView(kind);
   const startReelId = one(params.reel);
 
-  const viewer = await getViewer();
   const recommended =
-    viewer?.profile?.role === "hirer" ? (
+    viewer?.profile?.role === "hirer" && !search ? (
       <Suspense fallback={null}>
         <RecommendedTalent
           kind={kind}
@@ -215,7 +316,10 @@ async function ExploreBody({
   if (isAgency) {
     return (
       <AgencyExplore
+        supabase={supabase}
         filters={filters}
+        urlKind={urlKind}
+        search={search}
         view={view}
         startReelId={startReelId}
         viewerId={viewer?.user.id ?? null}
@@ -224,7 +328,34 @@ async function ExploreBody({
     );
   }
 
-  const supabase = await createClient();
+  // Search filters apply where the URL doesn't already pick a value (URL choices win).
+  const applied = new Set<SearchKey>();
+  const eff: ExploreFilters = { ...filters };
+  if (sf) {
+    if (!filters.discipline && sf.discipline) {
+      eff.discipline = sf.discipline;
+      applied.add("discipline");
+    }
+    if (!filters.country && sf.country) {
+      eff.country = sf.country;
+      applied.add("country");
+    }
+    if (!filters.niche && sf.niche) {
+      eff.niche = sf.niche;
+      applied.add("niche");
+    }
+    if (!filters.style && sf.style) {
+      eff.style = sf.style;
+      applied.add("style");
+    }
+    if (!filters.format && sf.format) {
+      eff.format = sf.format;
+      applied.add("format");
+    }
+    if (sf.language) applied.add("language");
+    if (sf.budgetMaxCents != null) applied.add("budget");
+    if (sf.semanticQuery) applied.add("text");
+  }
 
   // Light facet query over live creator reels: which disciplines, countries, niches and styles exist.
   const { data: facetRows } = await supabase
@@ -246,12 +377,12 @@ async function ExploreBody({
     country: r.editor_profiles?.profiles?.country ?? null,
   }));
   const inDiscipline = facets.filter(
-    (f) => !filters.discipline || f.discipline === filters.discipline,
+    (f) => !eff.discipline || f.discipline === eff.discipline,
   );
   // Countries that have live reels (for the chosen discipline), plus the one picked.
   const countryCodes = uniq([
     ...inDiscipline.map((f) => f.country),
-    filters.country,
+    eff.country,
   ]);
   const countries = countryCodes
     .map((code) => ({ code, name: countryName(code) ?? code }))
@@ -259,55 +390,114 @@ async function ExploreBody({
   // Niche/style/format chips come from reels matching the discipline and location,
   // so a niche or style never hides its own siblings.
   const scoped = inDiscipline.filter(
-    (f) => !filters.country || f.country === filters.country,
+    (f) => !eff.country || f.country === eff.country,
   );
-  const nicheOptions = uniq([...scoped.map((f) => f.niche), filters.niche]);
-  const styleOptions = uniq([...scoped.map((f) => f.style), filters.style]);
+  const nicheOptions = uniq([...scoped.map((f) => f.niche), eff.niche]);
+  const styleOptions = uniq([...scoped.map((f) => f.style), eff.style]);
   const formats = new Set(scoped.map((f) => f.format));
-  if (filters.format) formats.add(filters.format);
-  const countryEditorIds = filters.country
+  if (eff.format) formats.add(eff.format);
+  const countryEditorIds = eff.country
     ? [...new Set(scoped.map((f) => f.editorId))]
     : null;
 
+  // Language and budget from the search narrow the creators first.
+  let searchEditorIds: string[] | null = null;
+  if (sf && (applied.has("language") || applied.has("budget"))) {
+    let eq = supabase
+      .from("editor_profiles")
+      .select("user_id")
+      .eq("kind", "creator");
+    if (sf.language)
+      eq = eq.overlaps("languages", [sf.language, sf.language.toLowerCase()]);
+    if (sf.budgetMaxCents != null)
+      eq = eq.or(
+        `rate_min_cents.is.null,rate_min_cents.lte.${sf.budgetMaxCents}`,
+      );
+    const { data } = await eq.limit(2000);
+    searchEditorIds = (data ?? []).map((r) => r.user_id);
+  }
+  const editorIds = intersect(countryEditorIds, searchEditorIds);
+
   let rows: ReelRow[] = [];
-  if (!countryEditorIds || countryEditorIds.length) {
+  if (!editorIds || editorIds.length) {
     let query = supabase
       .from("reels")
       .select(CREATOR_REEL_COLUMNS)
       .eq("status", "live")
       .eq("editor_profiles.kind", "creator");
-    if (filters.discipline) query = query.eq("discipline", filters.discipline);
-    if (filters.niche) query = query.eq("niche", filters.niche);
-    if (filters.style) query = query.eq("style", filters.style);
-    if (filters.format) query = query.eq("format", filters.format);
-    if (countryEditorIds) query = query.in("editor_id", countryEditorIds);
+    if (eff.discipline) query = query.eq("discipline", eff.discipline);
+    if (eff.niche)
+      query = applied.has("niche")
+        ? query.ilike("niche", likeLiteral(eff.niche))
+        : query.eq("niche", eff.niche);
+    if (eff.style)
+      query = applied.has("style")
+        ? query.ilike("style", likeLiteral(eff.style))
+        : query.eq("style", eff.style);
+    if (eff.format) query = query.eq("format", eff.format);
+    if (editorIds) query = query.in("editor_id", editorIds);
     const { data } = await query
       .order("created_at", { ascending: false })
-      .limit(50);
+      .limit(search ? 200 : 50);
     rows = (data ?? []).map(({ editor_profiles: _ep, ...r }) => {
       void _ep;
       return r;
     });
   }
 
+  // Ranking for a search: by meaning when signed in, else by keywords.
+  let mode: SearchMode | null = null;
+  if (sf) {
+    const text = sf.semanticQuery;
+    const scores =
+      text && viewer ? await semanticScores(supabase, text, "creator") : null;
+    if (!text) mode = { kind: "keyword", why: "no_text" };
+    else if (scores) {
+      mode = { kind: "smart" };
+      rows = byScore(rows, (r) => scores.get(r.editor_id));
+    } else {
+      mode = { kind: "keyword", why: viewer ? "unavailable" : "signed_out" };
+      rows = await keywordRankReels(supabase, rows, text);
+    }
+  }
+  rows = rows.slice(0, 50);
+
   const { items } = await loadItems(supabase, rows, viewer?.user.id ?? null);
-  const hasTagFilters = !!(filters.niche || filters.style || filters.format);
-  const hasFilters = !!(hasTagFilters || filters.discipline || filters.country);
+  const hasTagFilters = !!(eff.niche || eff.style || eff.format);
+  const hasFilters = !!(
+    hasTagFilters ||
+    eff.discipline ||
+    eff.country ||
+    applied.size
+  );
   const startIndex = startIndexOf(items, startReelId);
+
+  const keep = toExploreSearch(search);
+  // A URL built from the URL's own filters plus `patch`; any search filter the patch
+  // replaces is added to `qx` so the explicit choice wins.
+  const hrefWith = (patch: Partial<ExploreFilters>, v: ExploreView = view) =>
+    exploreHref(
+      { ...filters, ...patch },
+      v,
+      null,
+      toExploreSearch(
+        search,
+        Object.keys(patch).filter(
+          (k): k is SearchKey => isSearchKey(k) && applied.has(k),
+        ),
+      ),
+    );
 
   // Switching discipline clears niche/style: their options depend on it.
   const withDiscipline = (discipline: DisciplineSlug | null) =>
-    exploreHref({ ...filters, discipline, niche: null, style: null }, view);
+    hrefWith({ discipline, niche: null, style: null });
   const locationHrefs: Record<string, string> = {
-    "": exploreHref({ ...filters, country: null }, view),
+    "": hrefWith({ country: null }),
   };
   for (const c of countries) {
-    locationHrefs[c.code] = exploreHref(
-      { ...filters, country: c.code as CountryCode },
-      view,
-    );
+    locationHrefs[c.code] = hrefWith({ country: c.code as CountryCode });
   }
-  const hiddenParams: Record<string, string> = {};
+  const hiddenParams: Record<string, string> = searchHidden(search, "country");
   for (const key of ["discipline", "niche", "style", "format"] as const) {
     const v = filters[key];
     if (v) hiddenParams[key] = v;
@@ -319,33 +509,34 @@ async function ExploreBody({
 
   return (
     <>
+      {searchUi({ search, applied, filters, urlKind, view, mode })}
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <KindToggle kind="creator" country={filters.country} />
+        <KindToggle kind="creator" country={filters.country} search={search} />
         <nav
           aria-label="Filter by discipline"
           className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]"
         >
           <Chip
             href={withDiscipline(null)}
-            selected={!filters.discipline}
+            selected={!eff.discipline}
             label="All creators"
           />
           {DISCIPLINES.map((d) => (
             <Chip
               key={d.slug}
               href={withDiscipline(d.slug)}
-              selected={filters.discipline === d.slug}
+              selected={eff.discipline === d.slug}
               label={d.plural}
             />
           ))}
         </nav>
         <LocationFilter
-          value={filters.country}
+          value={eff.country}
           options={countries}
           hrefs={locationHrefs}
           hidden={hiddenParams}
         />
-        <ViewToggle filters={filters} view={view} />
+        <ViewToggle filters={filters} view={view} search={keep} />
       </div>
 
       {showTagRow && (
@@ -354,43 +545,31 @@ async function ExploreBody({
           className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2 [scrollbar-width:none]"
         >
           <Chip
-            href={exploreHref(
-              { ...filters, niche: null, style: null, format: null },
-              view,
-            )}
+            href={hrefWith({ niche: null, style: null, format: null })}
             selected={!hasTagFilters}
             label="All"
           />
           {[...formats].sort().map((f) => (
             <Chip
               key={`format-${f}`}
-              href={exploreHref(
-                { ...filters, format: filters.format === f ? null : f },
-                view,
-              )}
-              selected={filters.format === f}
+              href={hrefWith({ format: eff.format === f ? null : f })}
+              selected={eff.format === f}
               label={f === "short" ? "Short form" : "Long form"}
             />
           ))}
           {nicheOptions.map((n) => (
             <Chip
               key={`niche-${n}`}
-              href={exploreHref(
-                { ...filters, niche: filters.niche === n ? null : n },
-                view,
-              )}
-              selected={filters.niche === n}
+              href={hrefWith({ niche: eff.niche === n ? null : n })}
+              selected={eff.niche === n}
               label={n}
             />
           ))}
           {styleOptions.map((s) => (
             <Chip
               key={`style-${s}`}
-              href={exploreHref(
-                { ...filters, style: filters.style === s ? null : s },
-                view,
-              )}
-              selected={filters.style === s}
+              href={hrefWith({ style: eff.style === s ? null : s })}
+              selected={eff.style === s}
               label={s}
             />
           ))}
@@ -400,13 +579,17 @@ async function ExploreBody({
       {recommended}
 
       {items.length === 0 ? (
-        <EmptyState filters={filters} hasFilters={hasFilters} />
+        <EmptyState
+          filters={eff}
+          hasFilters={hasFilters}
+          searching={!!search}
+        />
       ) : view === "grid" ? (
-        <ExploreGrid items={items} filters={filters} />
+        <ExploreGrid items={items} filters={filters} search={keep} />
       ) : (
         <ExploreFeed
-          // Restart the feed when filters change.
-          key={exploreHref(filters, "feed")}
+          // Restart the feed when filters or the search change.
+          key={exploreHref(filters, "feed", null, keep)}
           items={items}
           startIndex={startIndex}
           signedIn={!!viewer}
@@ -415,6 +598,54 @@ async function ExploreBody({
       )}
     </>
   );
+}
+
+/** Keyword search (signed out): keeps reels whose text or owner's profile mention a keyword. */
+async function keywordRankReels(
+  supabase: Client,
+  rows: ReelRow[],
+  text: string,
+): Promise<ReelRow[]> {
+  const keywords = searchKeywords(text);
+  if (!keywords.length || !rows.length) return rows;
+  const ids = [...new Set(rows.map((r) => r.editor_id))];
+  const { data } = await supabase
+    .from("editor_profiles")
+    .select("user_id, headline, niches, styles, tools, primary_discipline")
+    .in("user_id", ids);
+  const profileText = new Map(
+    (data ?? []).map((p) => [
+      p.user_id,
+      [
+        p.headline,
+        discipline(p.primary_discipline)?.label,
+        ...p.niches,
+        ...p.styles,
+        ...p.tools,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ]),
+  );
+  const scored = rows.map((r) => ({
+    r,
+    s: keywordScore(
+      keywords,
+      [
+        r.title,
+        r.niche,
+        r.style,
+        discipline(r.discipline)?.label,
+        profileText.get(r.editor_id),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  }));
+  return byScore(
+    scored.filter((x) => x.s > 0),
+    (x) => x.s,
+  ).map((x) => x.r);
 }
 
 function Chip({
@@ -445,9 +676,11 @@ function Chip({
 function ViewToggle({
   filters,
   view,
+  search,
 }: {
   filters: ExploreFilters;
   view: ExploreView;
+  search: ExploreSearch | null;
 }) {
   const agency = filters.kind === "agency";
   const base =
@@ -459,7 +692,7 @@ function ViewToggle({
       className="flex shrink-0 rounded-pill border border-border p-0.5"
     >
       <Link
-        href={exploreHref(filters, "feed")}
+        href={exploreHref(filters, "feed", null, search)}
         scroll={false}
         aria-label={agency ? "Agency reels" : "Feed view"}
         aria-current={view === "feed" ? "page" : undefined}
@@ -479,7 +712,7 @@ function ViewToggle({
         </svg>
       </Link>
       <Link
-        href={exploreHref(filters, "grid")}
+        href={exploreHref(filters, "grid", null, search)}
         scroll={false}
         aria-label={agency ? "Agency cards" : "Grid view"}
         aria-current={view === "grid" ? "page" : undefined}
@@ -508,18 +741,22 @@ function ViewToggle({
 function EmptyState({
   filters,
   hasFilters,
+  searching,
 }: {
   filters: ExploreFilters;
   hasFilters: boolean;
+  searching: boolean;
 }) {
   const who =
     discipline(filters.discipline)?.plural.toLowerCase() ?? "creators";
   const where = countryName(filters.country);
-  const title = !hasFilters
-    ? "No reels yet"
-    : where && !filters.niche && !filters.style && !filters.format
-      ? `No ${who} in ${where} yet`
-      : "No reels match these filters";
+  const title = searching
+    ? "No reels match this search"
+    : !hasFilters
+      ? "No reels yet"
+      : where && !filters.niche && !filters.style && !filters.format
+        ? `No ${who} in ${where} yet`
+        : "No reels match these filters";
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
       <svg
@@ -539,18 +776,20 @@ function EmptyState({
       </svg>
       <h2 className="font-display text-xl font-bold">{title}</h2>
       <p className="max-w-sm text-text-muted">
-        {hasFilters
-          ? where
-            ? "Try Anywhere: most creators on Ritmo.ai work remotely, worldwide."
-            : `Try removing a filter to see more ${who}.`
-          : "Video editors, motion designers, illustrators and 3D artists are uploading their first reels. Check back soon."}
+        {searching
+          ? "Remove a chip above or try different words."
+          : hasFilters
+            ? where
+              ? "Try Anywhere: most creators on Ritmo.ai work remotely, worldwide."
+              : `Try removing a filter to see more ${who}.`
+            : "Video editors, motion designers, illustrators and 3D artists are uploading their first reels. Check back soon."}
       </p>
       {hasFilters && (
         <Link
           href="/explore"
           className="mt-2 flex min-h-11 items-center rounded-pill bg-accent px-5 font-bold text-on-accent"
         >
-          Clear filters
+          {searching ? "Clear search" : "Clear filters"}
         </Link>
       )}
     </div>
@@ -560,9 +799,12 @@ function EmptyState({
 function KindToggle({
   kind,
   country,
+  search,
 }: {
   kind: TalentKind;
   country: CountryCode | null;
+  /** kept when switching; the switch overrides a kind read from the search */
+  search: ActiveSearch | null;
 }) {
   const options: { value: TalentKind; label: string }[] = [
     { value: "creator", label: "Creators" },
@@ -579,6 +821,8 @@ function KindToggle({
           href={exploreHref(
             { ...emptyFilters(o.value), country },
             defaultView(o.value),
+            null,
+            toExploreSearch(search, o.value === kind ? [] : ["kind"]),
           )}
           scroll={false}
           aria-current={kind === o.value ? "page" : undefined}
@@ -598,34 +842,72 @@ function KindToggle({
 const MAX_AGENCIES = 200;
 
 async function AgencyExplore({
+  supabase,
   filters,
+  urlKind,
+  search,
   view,
   startReelId,
   viewerId,
   recommended,
 }: {
+  supabase: Client;
   filters: ExploreFilters;
+  urlKind: TalentKind;
+  search: ActiveSearch | null;
   view: ExploreView;
   startReelId: string | null;
   viewerId: string | null;
   recommended: React.ReactNode;
 }) {
-  const supabase = await createClient();
+  const sf = search?.filters ?? null;
+  // Search filters that apply to agencies, where the URL doesn't already pick a value.
+  const applied = new Set<SearchKey>();
+  if (sf) {
+    if (urlKind !== "agency" && sf.kind === "agency") applied.add("kind");
+    if (sf.discipline) applied.add("discipline");
+    if (sf.niche) applied.add("niche");
+    if (sf.language) applied.add("language");
+    if (!filters.country && sf.country) applied.add("country");
+    if (!filters.budget && sf.budgetMaxCents != null) applied.add("budget");
+    if (sf.semanticQuery) applied.add("text");
+  }
+  const country =
+    filters.country ?? (applied.has("country") ? sf!.country : null);
+  const budgetCents = filters.budget
+    ? filters.budget * 100
+    : applied.has("budget")
+      ? sf!.budgetMaxCents
+      : null;
 
   let query = supabase
     .from("editor_profiles")
     .select(
-      "user_id, handle, headline, services, team_size, budget_min_cents, budget_max_cents, other_countries, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
+      "user_id, handle, headline, services, niches, team_size, budget_min_cents, budget_max_cents, other_countries, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
     )
     .eq("kind", "agency");
   if (filters.services.length) {
     query = query.contains("services", filters.services);
   }
-  if (filters.budget) {
+  if (budgetCents != null) {
     // Agencies whose typical project starts within the hirer's budget (or who don't say).
     query = query.or(
-      `budget_min_cents.is.null,budget_min_cents.lte.${filters.budget * 100}`,
+      `budget_min_cents.is.null,budget_min_cents.lte.${budgetCents}`,
     );
+  }
+  if (sf && applied.has("discipline") && sf.discipline) {
+    query = query.or(
+      `primary_discipline.eq.${sf.discipline},secondary_disciplines.cs.{${sf.discipline}}`,
+    );
+  }
+  if (sf && applied.has("niche") && sf.niche) {
+    query = query.overlaps("niches", [sf.niche, sf.niche.toLowerCase()]);
+  }
+  if (sf && applied.has("language") && sf.language) {
+    query = query.overlaps("languages", [
+      sf.language,
+      sf.language.toLowerCase(),
+    ]);
   }
   const { data: agencyRows } = await query
     .order("updated_at", { ascending: false })
@@ -635,13 +917,51 @@ async function AgencyExplore({
   // Location: HQ country or any country the agency also works from.
   const countriesOf = (a: (typeof all)[number]) =>
     [a.profiles?.country, ...a.other_countries].filter((c): c is string => !!c);
-  const countries = uniq([...all.flatMap(countriesOf), filters.country])
+  const countries = uniq([...all.flatMap(countriesOf), country])
     .map((code) => ({ code, name: countryName(code) ?? code }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const agencies = filters.country
-    ? all.filter((a) => countriesOf(a).includes(filters.country!))
+  let agencies = country
+    ? all.filter((a) => countriesOf(a).includes(country))
     : all;
+
+  // Ranking for a search: by meaning when signed in, else by keywords.
+  let mode: SearchMode | null = null;
+  if (sf) {
+    const text = sf.semanticQuery;
+    const scores =
+      text && viewerId ? await semanticScores(supabase, text, "agency") : null;
+    if (!text) mode = { kind: "keyword", why: "no_text" };
+    else if (scores) {
+      mode = { kind: "smart" };
+      agencies = byScore(agencies, (a) => scores.get(a.user_id));
+    } else {
+      mode = { kind: "keyword", why: viewerId ? "unavailable" : "signed_out" };
+      const keywords = searchKeywords(text);
+      if (keywords.length) {
+        const scored = agencies.map((a) => ({
+          a,
+          s: keywordScore(
+            keywords,
+            [
+              a.headline,
+              a.profiles?.name,
+              discipline(a.primary_discipline)?.label,
+              ...a.niches,
+              ...a.services.map(serviceLabel),
+            ]
+              .filter(Boolean)
+              .join(" "),
+          ),
+        }));
+        agencies = byScore(
+          scored.filter((x) => x.s > 0),
+          (x) => x.s,
+        ).map((x) => x.a);
+      }
+    }
+  }
   const ids = agencies.map((a) => a.user_id);
+  const rank = new Map(ids.map((id, i) => [id, i]));
 
   const [{ data: reelRows }, { data: saveRows }] = await Promise.all([
     ids.length
@@ -686,27 +1006,40 @@ async function AgencyExplore({
     saved: savedIds.has(a.user_id),
   }));
 
+  // With a search, reels follow the agencies' ranking (newest first within an agency).
+  const feedRows = sf
+    ? byScore(reelRows ?? [], (r) => -(rank.get(r.editor_id) ?? ids.length))
+    : (reelRows ?? []);
   const items =
     view === "feed"
-      ? (await loadItems(supabase, (reelRows ?? []).slice(0, 50), viewerId))
-          .items
+      ? (await loadItems(supabase, feedRows.slice(0, 50), viewerId)).items
       : [];
 
   const hasFilters = !!(
     filters.services.length ||
-    filters.budget ||
-    filters.country
+    budgetCents != null ||
+    country ||
+    applied.size
   );
-  const toggleService = (slug: AgencyServiceSlug) =>
+  const keep = toExploreSearch(search);
+  const hrefWith = (patch: Partial<ExploreFilters>) =>
     exploreHref(
-      {
-        ...filters,
-        services: filters.services.includes(slug)
-          ? filters.services.filter((s) => s !== slug)
-          : [...filters.services, slug],
-      },
+      { ...filters, ...patch },
       view,
+      null,
+      toExploreSearch(
+        search,
+        Object.keys(patch).filter(
+          (k): k is SearchKey => isSearchKey(k) && applied.has(k),
+        ),
+      ),
     );
+  const toggleService = (slug: AgencyServiceSlug) =>
+    hrefWith({
+      services: filters.services.includes(slug)
+        ? filters.services.filter((s) => s !== slug)
+        : [...filters.services, slug],
+    });
 
   const baseHidden: Record<string, string> = { kind: "agency" };
   if (filters.services.length) {
@@ -715,30 +1048,31 @@ async function AgencyExplore({
   if (view !== defaultView("agency")) baseHidden.view = view;
 
   const locationHrefs: Record<string, string> = {
-    "": exploreHref({ ...filters, country: null }, view),
+    "": hrefWith({ country: null }),
   };
   for (const c of countries) {
-    locationHrefs[c.code] = exploreHref(
-      { ...filters, country: c.code as CountryCode },
-      view,
-    );
+    locationHrefs[c.code] = hrefWith({ country: c.code as CountryCode });
   }
-  const locationHidden = { ...baseHidden };
+  const locationHidden = {
+    ...baseHidden,
+    ...searchHidden(search, "country"),
+  };
   if (filters.budget) locationHidden.budget = String(filters.budget);
 
   const budgetHrefs: Record<string, string> = {
-    "": exploreHref({ ...filters, budget: null }, view),
+    "": hrefWith({ budget: null }),
   };
   for (const b of BUDGET_CAPS) {
-    budgetHrefs[String(b)] = exploreHref({ ...filters, budget: b }, view);
+    budgetHrefs[String(b)] = hrefWith({ budget: b });
   }
-  const budgetHidden = { ...baseHidden };
+  const budgetHidden = { ...baseHidden, ...searchHidden(search, "budget") };
   if (filters.country) budgetHidden.country = filters.country;
 
   return (
     <>
+      {searchUi({ search, applied, filters, urlKind, view, mode })}
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <KindToggle kind="agency" country={filters.country} />
+        <KindToggle kind="agency" country={filters.country} search={search} />
         <div className="min-w-0 flex-1" />
         <BudgetFilter
           value={filters.budget}
@@ -747,19 +1081,19 @@ async function AgencyExplore({
           hidden={budgetHidden}
         />
         <LocationFilter
-          value={filters.country}
+          value={country}
           options={countries}
           hrefs={locationHrefs}
           hidden={locationHidden}
         />
-        <ViewToggle filters={filters} view={view} />
+        <ViewToggle filters={filters} view={view} search={keep} />
       </div>
       <nav
         aria-label="Filter by service"
         className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2 [scrollbar-width:none]"
       >
         <Chip
-          href={exploreHref({ ...filters, services: [] }, view)}
+          href={hrefWith({ services: [] })}
           selected={filters.services.length === 0}
           label="All services"
         />
@@ -778,7 +1112,8 @@ async function AgencyExplore({
       {cards.length === 0 ? (
         <AgencyEmptyState
           hasFilters={hasFilters}
-          where={countryName(filters.country)}
+          searching={!!search}
+          where={countryName(country)}
         />
       ) : view === "feed" ? (
         items.length === 0 ? (
@@ -791,7 +1126,7 @@ async function AgencyExplore({
               show services, team and typical budgets.
             </p>
             <Link
-              href={exploreHref(filters, "grid")}
+              href={exploreHref(filters, "grid", null, keep)}
               className="mt-2 flex min-h-11 items-center rounded-pill bg-accent px-5 font-bold text-on-accent"
             >
               See agencies
@@ -799,7 +1134,7 @@ async function AgencyExplore({
           </div>
         ) : (
           <ExploreFeed
-            key={exploreHref(filters, "feed")}
+            key={exploreHref(filters, "feed", null, keep)}
             items={items}
             startIndex={startIndexOf(items, startReelId)}
             signedIn={!!viewerId}
@@ -819,9 +1154,11 @@ async function AgencyExplore({
 
 function AgencyEmptyState({
   hasFilters,
+  searching,
   where,
 }: {
   hasFilters: boolean;
+  searching: boolean;
   where: string | null;
 }) {
   return (
@@ -844,22 +1181,30 @@ function AgencyEmptyState({
         <path d="M15.5 14.2c3.3-.4 6 1.6 6 5" />
       </svg>
       <h2 className="font-display text-xl font-bold">
-        {!hasFilters
-          ? "No agencies yet"
-          : where
-            ? `No agencies in ${where} match`
-            : "No agencies match these filters"}
+        {searching
+          ? "No agencies match this search"
+          : !hasFilters
+            ? "No agencies yet"
+            : where
+              ? `No agencies in ${where} match`
+              : "No agencies match these filters"}
       </h2>
       <p className="max-w-sm text-text-muted">
-        {hasFilters
-          ? "Try a bigger budget, fewer services or Anywhere."
-          : "Full-service agencies are setting up their profiles. Meanwhile, browse individual creators."}
+        {searching
+          ? "Remove a chip above or try different words."
+          : hasFilters
+            ? "Try a bigger budget, fewer services or Anywhere."
+            : "Full-service agencies are setting up their profiles. Meanwhile, browse individual creators."}
       </p>
       <Link
-        href={hasFilters ? "/explore?kind=agency" : "/explore"}
+        href={hasFilters && !searching ? "/explore?kind=agency" : "/explore"}
         className="mt-2 flex min-h-11 items-center rounded-pill bg-accent px-5 font-bold text-on-accent"
       >
-        {hasFilters ? "Clear filters" : "Browse creators"}
+        {searching
+          ? "Clear search"
+          : hasFilters
+            ? "Clear filters"
+            : "Browse creators"}
       </Link>
     </div>
   );
