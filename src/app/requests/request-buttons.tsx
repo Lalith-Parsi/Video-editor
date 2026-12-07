@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import {
-  answerHireRequest,
   withdrawHireRequest,
   type RequestActionResult,
 } from "./actions";
@@ -48,33 +47,6 @@ export function WithdrawButton({ requestId }: { requestId: string }) {
       >
         {pending ? "Withdrawing…" : "Withdraw"}
       </button>
-      <ErrorText error={error} />
-    </div>
-  );
-}
-
-export function AnswerButtons({ requestId }: { requestId: string }) {
-  const { pending, error, run } = useRequestAction();
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-3">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => run(() => answerHireRequest(requestId, "declined"))}
-          className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-border px-5 font-semibold hover:border-text-muted disabled:opacity-60 sm:flex-none"
-        >
-          Decline
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => run(() => answerHireRequest(requestId, "accepted"))}
-          className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent px-5 font-bold text-on-accent hover:brightness-110 disabled:opacity-60 sm:flex-none"
-        >
-          Accept
-        </button>
-      </div>
       <ErrorText error={error} />
     </div>
   );

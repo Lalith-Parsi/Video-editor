@@ -23,6 +23,8 @@ export type HireButtonProps = {
   signedIn: boolean;
   isSelf?: boolean;
   className?: string;
+  /** Whether Claude is configured (shows "Help me write this"). Omit to let the sheet ask. */
+  claudeEnabled?: boolean;
 };
 
 export function HireButton({
@@ -30,6 +32,7 @@ export function HireButton({
   signedIn,
   isSelf = false,
   className,
+  claudeEnabled,
 }: HireButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -72,6 +75,7 @@ export function HireButton({
         <HireSheet
           key={session}
           editor={editor}
+          claudeEnabled={claudeEnabled}
           onClose={() => {
             setOpen(false);
             buttonRef.current?.focus();

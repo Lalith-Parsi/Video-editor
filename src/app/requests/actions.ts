@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { recordFlag, screenText } from "@/lib/ai/features/moderation";
 import { z } from "zod";
 import { AGENCY_SERVICE_SLUGS, serviceLabel } from "@/lib/agencies";
 import { embedHireRequest } from "@/lib/ai/match";
@@ -247,9 +248,21 @@ export async function sendHireRequest(
         };
       })();
 
+  // Trust & safety: screen the brief before it reaches the recipient. Clear scams,
+  // spam and off-platform payment asks are held for admin review (never deleted).
+  const screened = await screenText({
+    supabase,
+    userId: viewer.user.id,
+    subjectType: "hire_request",
+    text: [req.projectScope ?? req.package, req.message, req.footageUrl]
+      .filter(Boolean)
+      .join("\n"),
+  });
+
   const { data: inserted, error } = await supabase
     .from("hire_requests")
     .insert({
+      held_for_review: screened.hold,
       hirer_id: viewer.user.id,
       editor_id: editorId,
       discipline: req.discipline,
@@ -273,6 +286,17 @@ export async function sendHireRequest(
     };
   }
 
+  await recordFlag({
+    supabase,
+    subjectType: "hire_request",
+    subjectId: inserted.id,
+    subjectUserId: viewer.user.id,
+    category: screened.category,
+    confidence: screened.confidence,
+    source: screened.source,
+    details: screened.details,
+  });
+
   // Embed the brief for AI matching (never throws).
   await embedHireRequest(
     supabase,
@@ -291,41 +315,43 @@ export async function sendHireRequest(
   await logEvent("hire_request", inserted.id);
 
   // Email the editor. Best-effort: the in-app inbox works even if this fails.
-  try {
-    const { data: to } = await supabase.rpc("hire_request_editor_email", {
-      request_id: inserted.id,
-    });
-    if (to) {
-      const { data: hirer } = await supabase
-        .from("profiles")
-        .select("name, company")
-        .eq("id", viewer.user.id)
-        .maybeSingle();
-      await notifyEditorOfHireRequest({
-        to,
-        editorName: editorName.split(" ")[0],
-        hirerName: hirer?.name ?? viewer.profile?.name ?? null,
-        hirerCompany: hirer?.company ?? null,
-        discipline: isAgency ? null : disciplineLabel(req.discipline),
-        summary: req.package,
-        budget: isAgency
-          ? formatBudgetRange(req.budgetMin, req.budgetMax)
-          : formatUsd(req.budgetMin),
-        deadline: req.deadline,
-        message: req.message,
-        agency: isAgency
-          ? {
-              projectScope: req.projectScope,
-              services: req.services.map(serviceLabel),
-              timeline: req.timeline,
-            }
-          : null,
-        inboxUrl: `${await requestOrigin()}/studio/requests`,
+  // Held requests are delivered (and emailed) only after an admin releases them.
+  if (!screened.hold)
+    try {
+      const { data: to } = await supabase.rpc("hire_request_editor_email", {
+        request_id: inserted.id,
       });
+      if (to) {
+        const { data: hirer } = await supabase
+          .from("profiles")
+          .select("name, company")
+          .eq("id", viewer.user.id)
+          .maybeSingle();
+        await notifyEditorOfHireRequest({
+          to,
+          editorName: editorName.split(" ")[0],
+          hirerName: hirer?.name ?? viewer.profile?.name ?? null,
+          hirerCompany: hirer?.company ?? null,
+          discipline: isAgency ? null : disciplineLabel(req.discipline),
+          summary: req.package,
+          budget: isAgency
+            ? formatBudgetRange(req.budgetMin, req.budgetMax)
+            : formatUsd(req.budgetMin),
+          deadline: req.deadline,
+          message: req.message,
+          agency: isAgency
+            ? {
+                projectScope: req.projectScope,
+                services: req.services.map(serviceLabel),
+                timeline: req.timeline,
+              }
+            : null,
+          inboxUrl: `${await requestOrigin()}/studio/requests`,
+        });
+      }
+    } catch {
+      // ignore: notification is optional
     }
-  } catch {
-    // ignore: notification is optional
-  }
 
   revalidatePath("/", "layout");
   return { status: "success", values: {}, errors: {}, editorName };
@@ -364,6 +390,70 @@ export async function answerHireRequest(
   }
 
   await logEvent("hire_request_answered", id);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const replySchema = z.object({
+  id: z.guid("Unknown request."),
+  reply: z
+    .string({ error: "Write a reply first." })
+    .trim()
+    .min(1, "Write a reply first.")
+    .max(4000, "Keep the reply under 4,000 characters."),
+  decision: z.enum(["accepted", "declined"]).optional(),
+});
+
+/**
+ * The recipient replies to a request, optionally accepting or declining it in the same update.
+ * Replying again replaces the earlier reply.
+ */
+export async function replyToHireRequest(
+  id: string,
+  reply: string,
+  decision?: "accepted" | "declined",
+): Promise<RequestActionResult> {
+  const parsed = replySchema.safeParse({ id, reply, decision });
+  if (!parsed.success) {
+    const errors = z.flattenError(parsed.error).fieldErrors;
+    return {
+      ok: false,
+      error:
+        errors.reply?.[0] ??
+        errors.id?.[0] ??
+        errors.decision?.[0] ??
+        "Invalid reply.",
+    };
+  }
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, error: "Sign in to reply." };
+
+  const supabase = await createClient();
+  let query = supabase
+    .from("hire_requests")
+    .update({
+      reply: parsed.data.reply,
+      replied_at: new Date().toISOString(),
+      ...(parsed.data.decision ? { status: parsed.data.decision } : {}),
+    })
+    .eq("id", parsed.data.id)
+    .eq("editor_id", viewer.user.id)
+    .neq("status", "withdrawn");
+  if (parsed.data.decision) query = query.eq("status", "new");
+  const { data, error } = await query.select("id");
+  if (error || !data?.length) {
+    return {
+      ok: false,
+      error: parsed.data.decision
+        ? "This request was already answered or withdrawn."
+        : "We couldn't send your reply. The request may have been withdrawn.",
+    };
+  }
+
+  await logEvent(
+    parsed.data.decision ? "hire_request_answered" : "hire_request_replied",
+    parsed.data.id,
+  );
   revalidatePath("/", "layout");
   return { ok: true };
 }

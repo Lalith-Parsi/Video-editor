@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
-import { AnswerButtons } from "@/app/requests/request-buttons";
+import { ReplyComposer } from "@/app/requests/reply-composer";
 import {
   AgencyProject,
   Fact,
   formatBudgetRange,
   formatDate,
+  ReplyNote,
   StatusBadge,
 } from "@/app/requests/request-ui";
+import { claudeAvailable } from "@/lib/ai/claude";
 import { requireViewer } from "@/lib/auth";
 import { disciplineLabel } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
@@ -60,7 +62,7 @@ async function Inbox() {
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url, company, city, country, timezone)",
+      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, reply, replied_at, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url, company, city, country, timezone)",
     )
     .eq("editor_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -79,6 +81,9 @@ async function Inbox() {
 
   const open = requests.filter((r) => r.status === "new").length;
   const now = new Date();
+  const aiEnabled = claudeAvailable();
+  const myFirstName =
+    viewer.profile?.name?.trim().split(" ")[0] || `@${viewer.editorHandle}`;
 
   return (
     <>
@@ -192,7 +197,34 @@ async function Inbox() {
                 </dl>
               )}
 
-              {r.status === "new" && <AnswerButtons requestId={r.id} />}
+              {r.reply && (
+                <ReplyNote
+                  label="Your reply"
+                  reply={r.reply}
+                  repliedAt={r.replied_at}
+                />
+              )}
+              <ReplyComposer
+                requestId={r.id}
+                status={r.status}
+                aiEnabled={aiEnabled}
+                existingReply={r.reply}
+                context={{
+                  hirerFirstName: r.hirer?.name?.trim().split(" ")[0] || null,
+                  projectTitle:
+                    (isAgency
+                      ? r.project_scope?.split("\n")[0]?.slice(0, 80)
+                      : r.package) || null,
+                  myFirstName: isAgency
+                    ? viewer.profile?.name?.trim() || myFirstName
+                    : myFirstName,
+                  isAgency,
+                  hasBudget:
+                    r.budget_cents != null || r.budget_max_cents != null,
+                  hasDeadline: !!(r.deadline || r.timeline),
+                  hasFootage: !!r.footage_url,
+                }}
+              />
             </li>
           );
         })}

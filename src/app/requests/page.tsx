@@ -13,6 +13,7 @@ import {
   Fact,
   formatBudgetRange,
   formatDate,
+  ReplyNote,
   StatusBadge,
 } from "./request-ui";
 
@@ -49,7 +50,7 @@ async function SentRequests() {
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
+      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, reply, replied_at, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
     )
     .eq("hirer_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -148,6 +149,14 @@ async function SentRequests() {
                 {deadline && <Fact label="Deadline" value={deadline} />}
                 {r.timeline && <Fact label="Timeline" value={r.timeline} />}
               </dl>
+            )}
+
+            {r.reply && (
+              <ReplyNote
+                label={`Reply from ${name}`}
+                reply={r.reply}
+                repliedAt={r.replied_at}
+              />
             )}
 
             {r.status === "new" && <WithdrawButton requestId={r.id} />}

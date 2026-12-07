@@ -8,9 +8,19 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { sendHireRequest, type HireFormState } from "@/app/requests/actions";
+import { aiAvailable, writeHireBrief } from "@/app/requests/ai-actions";
+import {
+  BriefPreview,
+  composeBrief,
+  composeScope,
+  toDraft,
+  type BriefDraft,
+} from "@/app/requests/brief-preview";
+import { PriceHint } from "@/components/price-hint";
 import { AGENCY_SERVICES } from "@/lib/agencies";
 import { DISCIPLINES, isDiscipline } from "@/lib/disciplines";
 import { formatBudgetRange } from "@/app/requests/request-ui";
@@ -108,9 +118,12 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export function HireSheet({
   editor,
   onClose,
+  claudeEnabled,
 }: {
   editor: Editor;
   onClose: () => void;
+  /** Show "Help me write this". When omitted, the sheet asks the server. */
+  claudeEnabled?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
     sendHireRequest,
@@ -125,7 +138,13 @@ export function HireSheet({
   // Client-only (the sheet opens after a click), so the current offset is safe to compute here.
   const [offset] = useState(() => gmtOffsetLabel(editor.timezone));
   const dialogRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const uid = useId();
+  const [aiOn, setAiOn] = useState(claudeEnabled ?? false);
+  const [briefDraft, setBriefDraft] = useState<BriefDraft | null>(null);
+  const [assisting, setAssisting] = useState(false);
+  const [assistError, setAssistError] = useState<string | null>(null);
+  const [disciplineValue, setDisciplineValue] = useState<string | null>(null);
   const titleId = `${uid}-title`;
 
   const firstName = isAgency
@@ -159,6 +178,138 @@ export function HireSheet({
       document.body.style.overflow = previous;
     };
   }, []);
+
+  // Callers that don't know whether Claude is configured: ask the server once.
+  useEffect(() => {
+    if (claudeEnabled !== undefined) return;
+    let live = true;
+    aiAvailable()
+      .then((on) => live && setAiOn(on))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [claudeEnabled]);
+
+  /** Sends what the hirer typed so far to the brief writer. */
+  async function helpMeWrite() {
+    const form = formRef.current;
+    if (!form) return;
+    const data = new FormData(form);
+    const get = (k: string) => {
+      const v = data.get(k);
+      return typeof v === "string" ? v.trim() : "";
+    };
+    const roughIdea = [
+      isAgency ? get("projectScope") : get("package"),
+      get("message"),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    if (roughIdea.length < 10) {
+      setAssistError(
+        "Write a sentence or two about the project first, then try again.",
+      );
+      return;
+    }
+    setAssistError(null);
+    setAssisting(true);
+    const result = await writeHireBrief({
+      editorId: editor.userId,
+      roughIdea,
+      discipline: isAgency ? null : get("discipline") || null,
+      today,
+    });
+    setAssisting(false);
+    if (!result.ok) {
+      setAssistError(result.error);
+      return;
+    }
+    setBriefDraft(toDraft(result.data));
+  }
+
+  /** Copies the edited suggestion into the form fields. The hirer still presses Send. */
+  function applyBrief() {
+    const form = formRef.current;
+    if (!form || !briefDraft) return;
+    const setField = (name: string, value: string) => {
+      const el = form.elements.namedItem(name);
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+        el.value = value;
+    };
+    const money = (v: string) => {
+      const n = Number(v.replace(/[$,\s]/g, ""));
+      return v.trim() && Number.isFinite(n) && n > 0
+        ? String(Math.round(n))
+        : "";
+    };
+    if (isAgency) {
+      setField("projectScope", composeScope(briefDraft));
+      setField(
+        "message",
+        composeBrief(briefDraft, { includeDeliverables: false }),
+      );
+      if (money(briefDraft.budgetMin))
+        setField("budget", money(briefDraft.budgetMin));
+      if (money(briefDraft.budgetMax))
+        setField("budgetMax", money(briefDraft.budgetMax));
+      if (briefDraft.deadline.trim()) {
+        setTimelineChoice("custom");
+        setCustomTimeline(briefDraft.deadline.trim().slice(0, 120));
+      }
+    } else {
+      setField("package", briefDraft.title.trim().slice(0, 120));
+      setField(
+        "message",
+        composeBrief(briefDraft, { includeDeliverables: true }),
+      );
+      if (money(briefDraft.budgetMin))
+        setField("budget", money(briefDraft.budgetMin));
+      const d = briefDraft.deadline.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today) {
+        setDeadlineChoice("custom");
+        setCustomDate(d);
+      }
+    }
+    setBriefDraft(null);
+    form.querySelector<HTMLElement>('[name="message"]')?.focus();
+  }
+
+  const assistButton = aiOn ? (
+    <button
+      type="button"
+      onClick={helpMeWrite}
+      disabled={assisting}
+      aria-describedby={`${uid}-assist-hint`}
+      className="flex min-h-11 items-center rounded-pill border border-border px-3 text-sm font-semibold hover:border-text-muted disabled:opacity-60"
+    >
+      {assisting ? "Writing…" : "Help me write this"}
+    </button>
+  ) : null;
+
+  const assistPanel = aiOn ? (
+    <>
+      <p id={`${uid}-assist-hint`} className="text-xs text-text-muted">
+        Type a rough idea, then Help me write this turns it into a clear brief
+        you can edit.
+      </p>
+      {assistError && (
+        <p role="alert" className="text-sm text-danger">
+          {assistError}
+        </p>
+      )}
+      {briefDraft && (
+        <BriefPreview
+          draft={briefDraft}
+          onChange={setBriefDraft}
+          onUse={applyBrief}
+          onDiscard={() => setBriefDraft(null)}
+          creatorFirstName={firstName}
+          isAgency={isAgency}
+        />
+      )}
+    </>
+  ) : null;
 
   // After sending, focus the confirmation's close button.
   useEffect(() => {
@@ -272,7 +423,11 @@ export function HireSheet({
             </div>
           </div>
         ) : (
-          <form action={formAction} className="mt-5 flex flex-col gap-5">
+          <form
+            ref={formRef}
+            action={formAction}
+            className="mt-5 flex flex-col gap-5"
+          >
             {isAgency ? (
               <AgencyFields
                 uid={uid}
@@ -284,6 +439,8 @@ export function HireSheet({
                 setTimelineChoice={setTimelineChoice}
                 customTimeline={customTimeline}
                 setCustomTimeline={setCustomTimeline}
+                assistButton={assistButton}
+                assistPanel={assistPanel}
               />
             ) : (
               <>
@@ -310,6 +467,7 @@ export function HireSheet({
                     id={`${uid}-discipline`}
                     name="discipline"
                     defaultValue={defaultDiscipline}
+                    onChange={(e) => setDisciplineValue(e.target.value)}
                     aria-describedby={`${uid}-need${err.discipline ? ` ${uid}-discipline-error` : ""}`}
                     aria-invalid={!!err.discipline}
                     className={`${inputClass} min-h-12 cursor-pointer`}
@@ -379,6 +537,11 @@ export function HireSheet({
                     />
                   </div>
                   <FieldError id={`${uid}-budget-error`} message={err.budget} />
+                  <PriceHint
+                    audience="hirer"
+                    kind="creator"
+                    discipline={disciplineValue ?? defaultDiscipline}
+                  />
                 </div>
 
                 <fieldset className="flex flex-col gap-2">
@@ -434,9 +597,12 @@ export function HireSheet({
                 </fieldset>
 
                 <div className="flex flex-col gap-2">
-                  <label htmlFor={`${uid}-message`} className="font-semibold">
-                    Brief
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor={`${uid}-message`} className="font-semibold">
+                      Brief
+                    </label>
+                    {assistButton}
+                  </div>
                   <textarea
                     id={`${uid}-message`}
                     name="message"
@@ -455,6 +621,7 @@ export function HireSheet({
                     id={`${uid}-message-error`}
                     message={err.message}
                   />
+                  {assistPanel}
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -514,6 +681,8 @@ function AgencyFields({
   setTimelineChoice,
   customTimeline,
   setCustomTimeline,
+  assistButton,
+  assistPanel,
 }: {
   uid: string;
   firstName: string;
@@ -524,6 +693,8 @@ function AgencyFields({
   setTimelineChoice: (v: TimelineChoice) => void;
   customTimeline: string;
   setCustomTimeline: (v: string) => void;
+  assistButton: ReactNode;
+  assistPanel: ReactNode;
 }) {
   const err = state.errors;
   const picked = new Set(
@@ -641,6 +812,11 @@ function AgencyFields({
             </div>
           ))}
         </div>
+        <PriceHint
+          audience="hirer"
+          kind="agency"
+          discipline={editor.primaryDiscipline ?? null}
+        />
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
@@ -691,9 +867,12 @@ function AgencyFields({
       </fieldset>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor={`${uid}-message`} className="font-semibold">
-          Brief
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={`${uid}-message`} className="font-semibold">
+            Brief
+          </label>
+          {assistButton}
+        </div>
         <textarea
           id={`${uid}-message`}
           name="message"
@@ -707,6 +886,7 @@ function AgencyFields({
           className={`${inputClass} resize-y`}
         />
         <FieldError id={`${uid}-message-error`} message={err.message} />
+        {assistPanel}
       </div>
 
       <div className="flex flex-col gap-2">

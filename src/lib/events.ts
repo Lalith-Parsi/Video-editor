@@ -8,6 +8,7 @@ export type EventType =
   | "unsave"
   | "hire_request"
   | "hire_request_answered"
+  | "hire_request_replied"
   | "role_chosen"
   | "editor_profile_created"
   | "editor_profile_updated"

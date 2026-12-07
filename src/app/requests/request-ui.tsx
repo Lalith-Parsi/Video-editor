@@ -106,3 +106,25 @@ export function AgencyProject({
     </div>
   );
 }
+
+/** The recipient's written reply to a request, shown to both sides. */
+export function ReplyNote({
+  label,
+  reply,
+  repliedAt,
+}: {
+  label: string;
+  reply: string;
+  repliedAt: string | null;
+}) {
+  const when = formatDate(repliedAt);
+  return (
+    <div className="flex flex-col gap-1 rounded-md border-l-2 border-accent bg-bg px-4 py-3">
+      <p className="text-xs text-text-muted">
+        {label}
+        {when ? ` · ${when}` : ""}
+      </p>
+      <p className="whitespace-pre-line">{reply}</p>
+    </div>
+  );
+}
