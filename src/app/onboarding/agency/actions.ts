@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { screenText } from "@/lib/ai/features/moderation";
 import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -118,6 +119,14 @@ export async function saveAgencyProfile(
   });
 
   await refreshTalentEmbedding(supabase, viewer.user.id);
+  // Trust & safety: flag (never block) scammy or abusive profile text for review.
+  await screenText({
+    supabase,
+    userId: viewer.user.id,
+    subjectType: "profile",
+    subjectId: viewer.user.id,
+    text: [d.headline, d.bio].filter(Boolean).join("\n"),
+  });
 
   revalidatePath("/", "layout");
   redirect(`/@${d.handle}`);

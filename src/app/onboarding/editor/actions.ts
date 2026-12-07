@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
+import { screenText } from "@/lib/ai/features/moderation";
 import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -104,6 +105,14 @@ export async function saveEditorProfile(
   });
 
   await refreshTalentEmbedding(supabase, viewer.user.id);
+  // Trust & safety: flag (never block) scammy or abusive profile text for review.
+  await screenText({
+    supabase,
+    userId: viewer.user.id,
+    subjectType: "profile",
+    subjectId: viewer.user.id,
+    text: [d.headline, d.bio].filter(Boolean).join("\n"),
+  });
 
   revalidatePath("/", "layout");
   redirect(`/@${d.handle}`);

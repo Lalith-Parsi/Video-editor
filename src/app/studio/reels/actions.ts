@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { fingerprintReel } from "@/lib/ai/features/reel-fingerprint";
 import { z } from "zod";
 import { logEvent } from "@/lib/events";
 import { videoStorage } from "@/lib/media/video-storage";
@@ -117,6 +118,17 @@ export async function createReel(
       ok: false,
       errors: { form: friendly ?? "We couldn't save your reel. Try again." },
     };
+  }
+
+  // Trust & safety: fingerprint frames to catch re-uploaded / stolen reels (needs ffmpeg;
+  // skipped quietly otherwise). Matches go to the admin queue, nothing is blocked.
+  if (d.storagePath) {
+    await fingerprintReel({
+      supabase,
+      userId,
+      reelId: data.id,
+      videoUrl: videoStorage.videoUrl(d.storagePath)!,
+    });
   }
 
   // A link-only reel never has a poster; drop one if the client sent it anyway.
