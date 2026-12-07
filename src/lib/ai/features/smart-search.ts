@@ -37,17 +37,16 @@ const OutputSchema = z.object({
 const OUTPUT_JSON_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: ["string", "null"], enum: ["creator", "agency", null] },
+    kind: { anyOf: [{ type: "string", enum: ["creator", "agency"] }, { type: "null" }] },
     discipline: {
-      type: ["string", "null"],
-      enum: [...DISCIPLINE_SLUGS, null],
+      anyOf: [{ type: "string", enum: [...DISCIPLINE_SLUGS] }, { type: "null" }],
     },
     niche: { type: ["string", "null"] },
     style: { type: ["string", "null"] },
     language: { type: ["string", "null"] },
     country: { type: ["string", "null"] },
     budgetMaxCents: { type: ["integer", "null"] },
-    format: { type: ["string", "null"], enum: ["short", "long", null] },
+    format: { anyOf: [{ type: "string", enum: ["short", "long"] }, { type: "null" }] },
     semanticQuery: { type: "string" },
   },
   required: [
