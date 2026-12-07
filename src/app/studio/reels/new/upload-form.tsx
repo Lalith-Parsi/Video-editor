@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { z } from "zod";
 import { formatDuration } from "@/components/reel-player";
 import {
@@ -12,7 +19,9 @@ import {
 } from "@/lib/disciplines";
 import { REEL_LIMITS, videoStorage } from "@/lib/media/video-storage";
 import { createClient } from "@/lib/supabase/client";
+import type { ReelTagSuggestion } from "@/lib/ai/features/reel-tagging-rules";
 import { createReel } from "../actions";
+import { reelTaggingStatus, suggestReelTagsAction } from "../ai-actions";
 import {
   isAllowedReelLink,
   reelMetaSchema,
@@ -27,8 +36,15 @@ type Status = "idle" | "uploading" | "saving";
 type Picked = {
   file: File;
   durationS: number;
+  width: number | null;
+  height: number | null;
   poster: Blob | null;
   previewUrl: string;
+};
+
+type Suggestions = {
+  suggestion: ReelTagSuggestion;
+  source: "claude" | "rules";
 };
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -47,15 +63,20 @@ function withMime(file: File): File {
 }
 
 /** Reads duration from metadata and grabs a JPEG poster frame at ~1 s (null if that fails). */
-function inspectVideo(
-  url: string,
-): Promise<{ durationS: number; poster: Blob | null }> {
+function inspectVideo(url: string): Promise<{
+  durationS: number;
+  width: number | null;
+  height: number | null;
+  poster: Blob | null;
+}> {
   return new Promise((resolve, reject) => {
     const video = document.createElement("video");
     video.preload = "auto";
     video.muted = true;
     video.playsInline = true;
     let durationS = 0;
+    let width: number | null = null;
+    let height: number | null = null;
     let settled = false;
 
     const finish = (poster: Blob | null) => {
@@ -64,7 +85,7 @@ function inspectVideo(
       clearTimeout(timer);
       video.removeAttribute("src");
       video.load();
-      resolve({ durationS, poster });
+      resolve({ durationS, width, height, poster });
     };
     const timer = setTimeout(() => {
       if (durationS > 0) finish(null);
@@ -84,6 +105,8 @@ function inspectVideo(
     });
     video.addEventListener("loadedmetadata", () => {
       durationS = video.duration;
+      width = video.videoWidth || null;
+      height = video.videoHeight || null;
       if (!Number.isFinite(durationS) || durationS <= 0) {
         settled = true;
         clearTimeout(timer);
@@ -108,6 +131,103 @@ function inspectVideo(
     });
     video.src = url;
   });
+}
+
+/** Resolves once the video has seeked to t (or after a short timeout). */
+function seekTo(video: HTMLVideoElement, t: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      video.removeEventListener("seeked", done);
+      resolve();
+    };
+    const timer = setTimeout(done, 4000);
+    video.addEventListener("seeked", done);
+    video.currentTime = t;
+  });
+}
+
+/**
+ * Three small JPEG frames (25/50/75% of the duration, max 512 px, quality 0.7) as base64,
+ * for AI tag suggestions. They stay in memory and are only sent to the suggestion action.
+ */
+async function grabFrames(url: string, durationS: number): Promise<string[]> {
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout")), 10000);
+      video.addEventListener(
+        "loadeddata",
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+      video.addEventListener(
+        "error",
+        () => {
+          clearTimeout(timer);
+          reject(new Error("unreadable"));
+        },
+        { once: true },
+      );
+      video.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !video.videoWidth || !video.videoHeight) return [];
+    const scale = Math.min(
+      1,
+      512 / Math.max(video.videoWidth, video.videoHeight),
+    );
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const frames: string[] = [];
+    for (const at of [0.25, 0.5, 0.75]) {
+      await seekTo(video, durationS * at);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+      const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      if (base64) frames.push(base64);
+    }
+    return frames;
+  } catch {
+    return [];
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+  }
+}
+
+/** A "Suggested: X" chip with an Accept button; renders nothing when there's nothing new. */
+function SuggestedChip({
+  label,
+  show,
+  onAccept,
+}: {
+  label: ReactNode;
+  show: boolean;
+  onAccept: () => void;
+}) {
+  if (!show) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="rounded-pill border border-accent/40 bg-accent/10 px-3 py-1 text-text">
+        <span className="text-text-muted">Suggested:</span> {label}
+      </span>
+      <button
+        type="button"
+        onClick={onAccept}
+        className="min-h-9 rounded-pill border border-border px-3 text-xs font-semibold hover:border-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        Accept
+      </button>
+    </p>
+  );
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -141,10 +261,82 @@ export function UploadForm({
   const [discipline, setDiscipline] = useState<DisciplineSlug>(disciplines[0]);
   const nicheSuggestions = suggestionsFor([discipline], "niches");
   const styleSuggestions = suggestionsFor([discipline], "styles");
+  const [niche, setNiche] = useState("");
+  const [style, setStyle] = useState("");
+  const [format, setFormat] = useState<"short" | "long">("short");
+  // AI tag suggestions: frames are only grabbed when Claude is configured on the server.
+  const [aiTagging, setAiTagging] = useState(false);
+  const [suggested, setSuggested] = useState<Suggestions | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const framesRef = useRef<string[]>([]);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const lastTitleRef = useRef<string | null>(null);
+  const requestRef = useRef(0);
 
   const atLimit = used >= limit;
   const busy = status !== "idle";
   const id = (name: string) => `${uid}-${name}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    reelTaggingStatus()
+      .then((r) => {
+        if (!cancelled) setAiTagging(r.ai);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function requestSuggestions(p: Picked, frames: string[]) {
+    const title = titleRef.current?.value.trim() ?? "";
+    lastTitleRef.current = title;
+    const req = ++requestRef.current;
+    setSuggesting(true);
+    try {
+      const r = await suggestReelTagsAction({
+        title,
+        frames,
+        width: p.width,
+        height: p.height,
+        durationS: p.durationS,
+      });
+      if (req === requestRef.current)
+        setSuggested(
+          r.ok ? { suggestion: r.suggestion, source: r.source } : null,
+        );
+    } catch {
+      if (req === requestRef.current) setSuggested(null);
+    } finally {
+      if (req === requestRef.current) setSuggesting(false);
+    }
+  }
+
+  // Suggested values that differ from what's in the form (accepted ones disappear).
+  const s = mode === "file" && picked ? suggested?.suggestion : undefined;
+  const show = {
+    discipline: Boolean(
+      s?.discipline &&
+      s.discipline !== discipline &&
+      disciplines.includes(s.discipline),
+    ),
+    niche: Boolean(
+      s?.niche && s.niche.toLowerCase() !== niche.trim().toLowerCase(),
+    ),
+    style: Boolean(
+      s?.style && s.style.toLowerCase() !== style.trim().toLowerCase(),
+    ),
+    format: Boolean(s?.format && s.format !== format),
+  };
+  const anySuggestion = Object.values(show).some(Boolean);
+  function accept(field: keyof typeof show) {
+    if (!s) return;
+    if (field === "discipline" && s.discipline) setDiscipline(s.discipline);
+    if (field === "niche" && s.niche) setNiche(s.niche);
+    if (field === "style" && s.style) setStyle(s.style);
+    if (field === "format" && s.format) setFormat(s.format);
+  }
 
   // Release the preview object URL when it changes or the form unmounts.
   useEffect(() => {
@@ -157,6 +349,10 @@ export function UploadForm({
   async function onFileChange(input: HTMLInputElement) {
     const raw = input.files?.[0];
     setPicked(null);
+    requestRef.current++;
+    setSuggested(null);
+    setSuggesting(false);
+    framesRef.current = [];
     setErrors((e) => ({ ...e, video: undefined, form: undefined }));
     if (!raw) return;
 
@@ -179,8 +375,9 @@ export function UploadForm({
 
     const url = URL.createObjectURL(file);
     setReading(true);
+    let ready: Picked | null = null;
     try {
-      const { durationS, poster } = await inspectVideo(url);
+      const { durationS, width, height, poster } = await inspectVideo(url);
       if (durationS > REEL_LIMITS.freeMaxDurationS + 0.05) {
         URL.revokeObjectURL(url);
         input.value = "";
@@ -190,12 +387,15 @@ export function UploadForm({
         }));
         return;
       }
-      setPicked({
+      ready = {
         file,
         durationS: Math.min(durationS, REEL_LIMITS.freeMaxDurationS),
+        width,
+        height,
         poster,
         previewUrl: url,
-      });
+      };
+      setPicked(ready);
     } catch {
       URL.revokeObjectURL(url);
       input.value = "";
@@ -206,6 +406,12 @@ export function UploadForm({
       }));
     } finally {
       setReading(false);
+    }
+
+    if (ready) {
+      const frames = aiTagging ? await grabFrames(url, ready.durationS) : [];
+      framesRef.current = frames;
+      await requestSuggestions(ready, frames);
     }
   }
 
@@ -414,13 +620,61 @@ export function UploadForm({
           )}
         </div>
 
+        {mode === "file" && picked && (suggesting || anySuggestion) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface/60 px-4 py-3 text-sm"
+          >
+            {suggesting ? (
+              <span className="text-text-muted">Suggesting tags…</span>
+            ) : (
+              <>
+                <span className="text-text-muted">
+                  <strong className="text-text">
+                    {suggested?.source === "claude"
+                      ? "AI suggestions"
+                      : "Suggestions"}
+                  </strong>{" "}
+                  based on your{" "}
+                  {suggested?.source === "claude"
+                    ? "video and title"
+                    : "title and video shape"}
+                  . Check them and accept the ones that fit.
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    (Object.keys(show) as (keyof typeof show)[])
+                      .filter((k) => show[k])
+                      .forEach(accept)
+                  }
+                  className="min-h-9 rounded-pill border border-border px-3 text-xs font-semibold hover:border-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Accept all
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-col gap-2">
           <label htmlFor={id("title")} className="text-sm font-semibold">
             Title
           </label>
           <input
+            ref={titleRef}
             id={id("title")}
             name="title"
+            onBlur={(e) => {
+              // Re-suggest with the title (keywords help) once it's typed.
+              if (
+                mode === "file" &&
+                picked &&
+                e.currentTarget.value.trim() !== lastTitleRef.current
+              )
+                void requestSuggestions(picked, framesRef.current);
+            }}
             maxLength={100}
             required
             placeholder="Podcast clip with animated captions"
@@ -454,6 +708,11 @@ export function UploadForm({
               </option>
             ))}
           </select>
+          <SuggestedChip
+            label={disciplineLabel(s?.discipline)}
+            show={show.discipline}
+            onAccept={() => accept("discipline")}
+          />
           <FieldError id={id("discipline-error")} message={errors.discipline} />
         </div>
 
@@ -469,6 +728,8 @@ export function UploadForm({
               maxLength={40}
               placeholder={nicheSuggestions[0] ?? "Gaming"}
               list={id("niche-options")}
+              value={niche}
+              onChange={(e) => setNiche(e.currentTarget.value)}
               autoComplete="off"
               className={inputClass}
               aria-invalid={Boolean(errors.niche)}
@@ -479,6 +740,11 @@ export function UploadForm({
                 <option key={v} value={v} />
               ))}
             </datalist>
+            <SuggestedChip
+              label={s?.niche}
+              show={show.niche}
+              onAccept={() => accept("niche")}
+            />
             <FieldError id={id("niche-error")} message={errors.niche} />
           </div>
           <div className="flex flex-col gap-2">
@@ -492,6 +758,8 @@ export function UploadForm({
               maxLength={40}
               placeholder={styleSuggestions[0] ?? "Fast cuts"}
               list={id("style-options")}
+              value={style}
+              onChange={(e) => setStyle(e.currentTarget.value)}
               autoComplete="off"
               className={inputClass}
               aria-invalid={Boolean(errors.style)}
@@ -502,6 +770,11 @@ export function UploadForm({
                 <option key={v} value={v} />
               ))}
             </datalist>
+            <SuggestedChip
+              label={s?.style}
+              show={show.style}
+              onAccept={() => accept("style")}
+            />
             <FieldError id={id("style-error")} message={errors.style} />
           </div>
         </div>
@@ -523,13 +796,19 @@ export function UploadForm({
                   type="radio"
                   name="format"
                   value={value}
-                  defaultChecked={value === "short"}
+                  checked={format === value}
+                  onChange={() => setFormat(value)}
                   className="accent-[var(--color-accent)]"
                 />
                 {label}
               </label>
             ))}
           </div>
+          <SuggestedChip
+            label={s?.format === "long" ? "Long form" : "Short form (vertical)"}
+            show={show.format}
+            onAccept={() => accept("format")}
+          />
           <FieldError id={id("format-error")} message={errors.format} />
         </fieldset>
       </fieldset>
