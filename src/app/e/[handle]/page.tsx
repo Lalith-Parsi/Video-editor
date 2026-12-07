@@ -6,11 +6,12 @@ import { Avatar } from "@/components/avatar";
 import { HireButton } from "@/components/hire-button";
 import { SaveButton } from "@/components/save-button";
 import { ReelGrid } from "@/components/reel-grid";
+import { serviceLabel } from "@/lib/agencies";
 import { getViewer } from "@/lib/auth";
 import { disciplineLabel } from "@/lib/disciplines";
 import { logEvent } from "@/lib/events";
 import { formatTurnaround, formatUsd } from "@/lib/format";
-import { countryFlag, formatLocation } from "@/lib/geo";
+import { countryFlag, countryName, formatLocation } from "@/lib/geo";
 import { REEL_COLUMNS, toPlayerReels } from "@/lib/reels";
 import { createClient } from "@/lib/supabase/server";
 import { availabilityLabel } from "@/lib/validation/editor";
@@ -22,7 +23,7 @@ const getEditor = cache(async (rawHandle: string) => {
   const { data } = await supabase
     .from("editor_profiles")
     .select(
-      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, primary_discipline, secondary_disciplines, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
+      "user_id, handle, headline, bio, niches, styles, tools, languages, rate_min_cents, turnaround_days, availability, primary_discipline, secondary_disciplines, kind, services, team_size, budget_min_cents, budget_max_cents, website, other_countries, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone)",
     )
     .eq("handle", handle)
     .maybeSingle();
@@ -48,6 +49,32 @@ function Stat({ value, label }: { value: string; label: string }) {
       <span className="text-xs text-text-muted">{label}</span>
     </div>
   );
+}
+
+function teamSizeText(size: string | null): string | null {
+  if (!size) return null;
+  return size === "51+" ? "51+ people" : `${size.replace("-", "–")} people`;
+}
+
+/** "$2,000–$15,000", "From $2,000", "Up to $15,000" or null. */
+function budgetRange(min: number | null, max: number | null): string | null {
+  const lo = formatUsd(min);
+  const hi = formatUsd(max);
+  if (lo && hi) return lo === hi ? lo : `${lo}–${hi}`;
+  if (lo) return `From ${lo}`;
+  if (hi) return `Up to ${hi}`;
+  return null;
+}
+
+/** "studio.com" from "https://www.studio.com/" for display. */
+function websiteLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = u.pathname === "/" ? "" : u.pathname;
+    return `${u.host.replace(/^www\./, "")}${path}`;
+  } catch {
+    return url;
+  }
 }
 
 function TagGroup({ title, tags }: { title: string; tags: string[] }) {
@@ -141,6 +168,12 @@ async function EditorProfile({
   const location = editor.profiles ? formatLocation(editor.profiles) : null;
   const flag = countryFlag(editor.profiles?.country);
   const identityLine = [primaryLabel, location].filter(Boolean).join(" · ");
+  const isAgency = editor.kind === "agency";
+  const teamSize = teamSizeText(editor.team_size);
+  const budget = budgetRange(editor.budget_min_cents, editor.budget_max_cents);
+  const otherCountries = editor.other_countries
+    .map(countryName)
+    .filter((n): n is string => Boolean(n));
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
@@ -152,9 +185,16 @@ async function EditorProfile({
           size={88}
         />
         <div className="flex flex-1 flex-col gap-1">
-          <h1 className="font-display text-3xl leading-tight font-bold tracking-tight">
-            {name}
-          </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-3xl leading-tight font-bold tracking-tight">
+              {name}
+            </h1>
+            {isAgency && (
+              <span className="rounded-pill bg-accent px-2.5 py-0.5 text-xs font-bold tracking-wide text-on-accent uppercase">
+                Agency
+              </span>
+            )}
+          </div>
           {identityLine && (
             <p className="text-sm font-semibold text-text">
               {flag && location && (
@@ -179,10 +219,35 @@ async function EditorProfile({
           )}
           <p className="text-text-muted">{editor.headline}</p>
           <p className="text-sm text-text-muted">@{editor.handle}</p>
+          {isAgency && editor.website && (
+            <a
+              href={editor.website}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold text-text underline-offset-4 hover:underline"
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+              </svg>
+              {websiteLabel(editor.website)}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
         </div>
         {isOwner && (
           <Link
-            href="/onboarding/editor"
+            href={isAgency ? "/onboarding/agency" : "/onboarding/editor"}
             className="flex min-h-11 items-center justify-center rounded-pill border border-border px-5 text-sm font-semibold hover:border-text-muted"
           >
             Edit profile
@@ -190,13 +255,49 @@ async function EditorProfile({
         )}
       </section>
 
-      <section aria-label="Rates" className="mt-8 grid grid-cols-3 gap-3">
-        <Stat value={rate ?? "—"} label="Starting at" />
-        <Stat value={turnaround ?? "—"} label="Turnaround" />
-        <Stat value={availability ?? "—"} label="Availability" />
-      </section>
+      {isAgency ? (
+        <section
+          aria-label="Team and budget"
+          className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4"
+        >
+          <Stat value={teamSize ?? "—"} label="Team size" />
+          <Stat
+            value={budget ? `Projects ${budget}` : "—"}
+            label="Typical budget"
+          />
+          <Stat value={turnaround ?? "—"} label="Turnaround" />
+          <Stat value={availability ?? "—"} label="Availability" />
+        </section>
+      ) : (
+        <section aria-label="Rates" className="mt-8 grid grid-cols-3 gap-3">
+          <Stat value={rate ?? "—"} label="Starting at" />
+          <Stat value={turnaround ?? "—"} label="Turnaround" />
+          <Stat value={availability ?? "—"} label="Availability" />
+        </section>
+      )}
 
       <section className="mt-8 flex flex-col gap-5">
+        {isAgency && (
+          <>
+            <TagGroup
+              title="Services"
+              tags={editor.services.map(serviceLabel)}
+            />
+            {(location || otherCountries.length > 0) && (
+              <div className="flex flex-col gap-1 text-sm">
+                <h3 className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+                  Where we work
+                </h3>
+                {location && <p>HQ: {location}</p>}
+                {otherCountries.length > 0 && (
+                  <p className="text-text-muted">
+                    Also works from {otherCountries.join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
         <TagGroup title="Niches" tags={editor.niches} />
         <TagGroup title="Styles" tags={editor.styles} />
         <TagGroup title="Tools" tags={editor.tools} />
@@ -250,8 +351,12 @@ async function EditorProfile({
       {!isOwner && (
         <div className="sticky bottom-0 mt-10 flex items-center gap-4 border-t border-border bg-bg py-4">
           <div className="flex flex-1 flex-col">
-            <span className="text-xs text-text-muted">Starting at</span>
-            <span className="text-lg font-bold">{rate ?? "Ask"}</span>
+            <span className="text-xs text-text-muted">
+              {isAgency ? "Typical project" : "Starting at"}
+            </span>
+            <span className="text-lg font-bold">
+              {(isAgency ? budget : rate) ?? "Ask"}
+            </span>
           </div>
           <SaveButton
             editorId={editor.user_id}
@@ -267,6 +372,14 @@ async function EditorProfile({
               rateMinCents: editor.rate_min_cents,
               primaryDiscipline: editor.primary_discipline,
               timezone: editor.profiles?.timezone ?? null,
+              ...(isAgency
+                ? {
+                    kind: "agency" as const,
+                    rateMinCents:
+                      editor.budget_min_cents ?? editor.rate_min_cents,
+                    budgetMaxCents: editor.budget_max_cents,
+                  }
+                : {}),
             }}
             signedIn={Boolean(viewer)}
           />

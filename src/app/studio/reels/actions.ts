@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logEvent } from "@/lib/events";
 import { videoStorage } from "@/lib/media/video-storage";
+import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { createClient } from "@/lib/supabase/server";
 import { requireEditor } from "./guard";
 import {
@@ -124,6 +125,7 @@ export async function createReel(
   }
 
   await logEvent("reel_uploaded", data.id);
+  await refreshTalentEmbedding(supabase, userId);
   revalidatePath("/", "layout");
   return { ok: true, id: data.id };
 }
@@ -156,6 +158,7 @@ export async function deleteReel(id: string): Promise<ReelActionResult> {
 
   await videoStorage.remove(supabase, [reel.storage_path, reel.poster_path]);
   await logEvent("reel_deleted", id);
+  await refreshTalentEmbedding(supabase, viewer.user.id);
   revalidatePath("/", "layout");
   return { ok: true };
 }

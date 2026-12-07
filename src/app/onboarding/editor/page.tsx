@@ -29,6 +29,7 @@ export default function EditorOnboardingPage() {
 async function EditorFormLoader() {
   const viewer = await requireViewer("/onboarding/editor");
   if (!viewer.profile?.role) redirect("/onboarding/role");
+  if (viewer.profile.role === "agency") redirect("/onboarding/agency");
   if (viewer.profile.role !== "editor") redirect("/");
 
   const supabase = await createClient();

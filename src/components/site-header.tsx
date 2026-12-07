@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { NavLinks } from "@/components/nav-links";
+import { isTalentRole } from "@/lib/agencies";
 import { getViewer, nextPathFor } from "@/lib/auth";
 
 function Shell({ children }: { children?: React.ReactNode }) {
@@ -41,7 +42,7 @@ export async function SiteHeader() {
       {viewer ? (
         <>
           {(!viewer.profile?.role ||
-            (viewer.profile.role === "editor" && !viewer.editorHandle) ||
+            (isTalentRole(viewer.profile.role) && !viewer.editorHandle) ||
             (viewer.profile.role === "hirer" && !viewer.profile.name)) && (
             <Link
               href={nextPathFor(viewer)}

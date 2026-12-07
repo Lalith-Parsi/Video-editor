@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
+import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { createClient } from "@/lib/supabase/server";
 import {
   editorProfileSchema,
@@ -101,6 +102,8 @@ export async function saveEditorProfile(
       : "editor_profile_created",
     target_id: d.handle,
   });
+
+  await refreshTalentEmbedding(supabase, viewer.user.id);
 
   revalidatePath("/", "layout");
   redirect(`/@${d.handle}`);

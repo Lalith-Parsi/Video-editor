@@ -32,9 +32,11 @@ async function HomeCta() {
   const cta = !viewer
     ? { href: "/login", label: "Get started" }
     : !viewer.profile?.role ||
-        (viewer.profile.role === "editor" && !viewer.editorHandle)
+        ((viewer.profile.role === "editor" ||
+          viewer.profile.role === "agency") &&
+          !viewer.editorHandle)
       ? { href: nextPathFor(viewer), label: "Finish setting up" }
-      : viewer.profile.role === "editor"
+      : viewer.profile.role === "editor" || viewer.profile.role === "agency"
         ? { href: "/studio/reels", label: "Go to my studio" }
         : null;
 

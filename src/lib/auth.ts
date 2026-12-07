@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { isTalentRole } from "@/lib/agencies";
 import { createClient } from "@/lib/supabase/server";
 
 export type Viewer = Awaited<ReturnType<typeof getViewer>>;
@@ -32,10 +33,9 @@ export async function getViewer() {
 export function nextPathFor(viewer: NonNullable<Viewer>): string {
   const role = viewer.profile?.role;
   if (!role) return "/onboarding/role";
-  if (role === "editor") {
-    return viewer.editorHandle
-      ? `/@${viewer.editorHandle}`
-      : "/onboarding/editor";
+  if (isTalentRole(role)) {
+    if (viewer.editorHandle) return `/@${viewer.editorHandle}`;
+    return role === "agency" ? "/onboarding/agency" : "/onboarding/editor";
   }
   return viewer.profile?.name ? "/explore" : "/onboarding/hirer";
 }

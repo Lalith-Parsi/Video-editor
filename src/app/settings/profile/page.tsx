@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AvatarUpload } from "@/components/avatar-upload";
+import { isTalentRole } from "@/lib/agencies";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { BasicsForm } from "./basics-form";
@@ -32,10 +33,12 @@ async function ProfileSettings() {
   const profile = viewer.profile;
   const fallback = viewer.user.email ?? "?";
   const isCreator = profile?.role === "editor";
+  const isAgency = profile?.role === "agency";
+  const isTalent = isTalentRole(profile?.role);
   const isHirer = profile?.role === "hirer";
 
   const { data: ep } =
-    isCreator && viewer.editorHandle
+    isTalent && viewer.editorHandle
       ? await (
           await createClient()
         )
@@ -49,7 +52,7 @@ async function ProfileSettings() {
     <div className="flex flex-col gap-10">
       <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
         <h2 id="photo-heading" className="font-display text-lg font-bold">
-          Photo
+          {isAgency ? "Logo" : "Photo"}
         </h2>
         <AvatarUpload
           userId={viewer.user.id}
@@ -61,7 +64,7 @@ async function ProfileSettings() {
 
       <section aria-labelledby="basics-heading" className="flex flex-col gap-4">
         <h2 id="basics-heading" className="font-display text-lg font-bold">
-          About you
+          {isAgency ? "Agency name and HQ" : "About you"}
         </h2>
         <BasicsForm
           initial={{
@@ -72,7 +75,7 @@ async function ProfileSettings() {
             timezone: profile?.timezone ?? "",
           }}
           showCompany={isHirer}
-          countryRequired={isCreator}
+          countryRequired={isTalent}
         />
       </section>
 
@@ -107,6 +110,40 @@ async function ProfileSettings() {
           </Link>{" "}
           to choose your disciplines, rates and niches.
         </p>
+      )}
+
+      {isAgency && !viewer.editorHandle && (
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-text-muted">
+          Finish{" "}
+          <Link
+            href="/onboarding/agency"
+            className="font-semibold text-text underline"
+          >
+            setting up your agency profile
+          </Link>{" "}
+          to list your services, team size and budget range.
+        </p>
+      )}
+
+      {isAgency && viewer.editorHandle && (
+        <section
+          aria-labelledby="agency-heading"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-6"
+        >
+          <h2 id="agency-heading" className="font-display text-lg font-bold">
+            Agency profile
+          </h2>
+          <p className="text-sm text-text-muted">
+            Services, team size, budget range, other countries, website and
+            availability live on your agency profile.
+          </p>
+          <Link
+            href="/onboarding/agency"
+            className="inline-flex min-h-11 w-fit items-center justify-center rounded-pill border border-border px-5 text-sm font-semibold hover:border-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Edit agency profile
+          </Link>
+        </section>
       )}
 
       {isCreator && viewer.editorHandle && (

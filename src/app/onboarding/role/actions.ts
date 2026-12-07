@@ -7,7 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 
 export async function chooseRole(formData: FormData) {
   const role = formData.get("role");
-  if (role !== "editor" && role !== "hirer") redirect("/onboarding/role");
+  if (role !== "editor" && role !== "hirer" && role !== "agency") {
+    redirect("/onboarding/role");
+  }
 
   const viewer = await requireViewer("/onboarding/role");
   const supabase = await createClient();
@@ -21,5 +23,11 @@ export async function chooseRole(formData: FormData) {
     .from("events")
     .insert({ user_id: viewer.user.id, type: "role_chosen", target_id: role });
   revalidatePath("/", "layout");
-  redirect(role === "editor" ? "/onboarding/editor" : "/onboarding/hirer");
+  redirect(
+    role === "editor"
+      ? "/onboarding/editor"
+      : role === "agency"
+        ? "/onboarding/agency"
+        : "/onboarding/hirer",
+  );
 }

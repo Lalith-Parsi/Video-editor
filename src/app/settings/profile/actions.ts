@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { isTalentRole } from "@/lib/agencies";
+import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -92,8 +94,9 @@ export async function updateProfileBasics(
   const viewer = await requireViewer("/settings/profile");
   const hasCompany = formData.has("company");
 
-  // Creators need a country (hirers browse by it); it's optional for hirers.
-  const parsed = basicsSchema(viewer.profile?.role === "editor").safeParse({
+  // Creators and agencies need a country (hirers browse by it); it's optional for hirers.
+  const isTalent = isTalentRole(viewer.profile?.role);
+  const parsed = basicsSchema(isTalent).safeParse({
     name: values.name ?? "",
     company: values.company ?? "",
     country: values.country ?? "",
@@ -128,6 +131,10 @@ export async function updateProfileBasics(
     };
   }
 
+  if (isTalent && viewer.editorHandle) {
+    await refreshTalentEmbedding(supabase, viewer.user.id);
+  }
+
   revalidatePath("/", "layout");
   return {
     values: {
@@ -155,7 +162,7 @@ export type DisciplinesState = {
   saved?: boolean;
 };
 
-/** Creators only: primary + secondary disciplines on editor_profiles. */
+/** Creators and agencies: primary + secondary disciplines on editor_profiles. */
 export async function updateDisciplines(
   _prev: DisciplinesState,
   formData: FormData,
@@ -170,10 +177,10 @@ export async function updateDisciplines(
   };
 
   const viewer = await requireViewer("/settings/profile");
-  if (viewer.profile?.role !== "editor" || !viewer.editorHandle) {
+  if (!isTalentRole(viewer.profile?.role) || !viewer.editorHandle) {
     return {
       values,
-      errors: { form: "Set up your creator profile first." },
+      errors: { form: "Set up your profile first." },
     };
   }
 
@@ -205,6 +212,8 @@ export async function updateDisciplines(
       errors: { form: "We couldn't save your disciplines. Try again." },
     };
   }
+
+  await refreshTalentEmbedding(supabase, viewer.user.id);
 
   revalidatePath("/", "layout");
   return {

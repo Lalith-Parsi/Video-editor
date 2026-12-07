@@ -15,6 +15,11 @@ const OPTIONS = [
     body: "Editor, animator, illustrator or 3D artist: show your reels, set your rates and get hired.",
   },
   {
+    role: "agency",
+    title: "We're an agency",
+    body: "Full-service team: strategy, production, editing, delivery.",
+  },
+  {
     role: "hirer",
     title: "I'm hiring",
     body: "Browse creators by their work and send a brief.",
@@ -26,7 +31,7 @@ export default function RolePage({
 }: PageProps<"/onboarding/role">) {
   return (
     <main className="flex flex-1 items-center justify-center p-6">
-      <section className="w-full max-w-xl">
+      <section className="w-full max-w-3xl">
         <h1 className="font-display text-3xl font-bold tracking-tight">
           How will you use it?
         </h1>
@@ -35,7 +40,8 @@ export default function RolePage({
         </p>
         <Suspense
           fallback={
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <div className="mt-8 grid gap-4 sm:grid-cols-3">
+              <div className="min-h-40 rounded-xl bg-surface" />
               <div className="min-h-40 rounded-xl bg-surface" />
               <div className="min-h-40 rounded-xl bg-surface" />
             </div>
@@ -62,7 +68,7 @@ async function RoleChoices({
           We couldn&apos;t save that. Try again.
         </p>
       )}
-      <form action={chooseRole} className="mt-8 grid gap-4 sm:grid-cols-2">
+      <form action={chooseRole} className="mt-8 grid gap-4 sm:grid-cols-3">
         {OPTIONS.map((o) => (
           <button
             key={o.role}
