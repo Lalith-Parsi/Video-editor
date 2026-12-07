@@ -71,6 +71,14 @@ With local Supabase running, `npm run db:seed` creates 12 fictional creators acr
 - The scripts only run against a local Supabase (`127.0.0.1`/`localhost`); they read the URL and service role key from `supabase status`.
 - All media is generated locally with ffmpeg (abstract shapes and gradients labelled "DEMO"; no stock footage or real people) and cached in `scripts/seed/.cache/` (git-ignored). Regenerate it with `node scripts/seed/generate-media.mjs`. Names, handles and companies live in `scripts/seed/demo-data.mjs`.
 
+## AI matchmaking
+
+Hirers describe what they're hiring for (`/onboarding/needs`); creators, agencies and hirer needs are embedded locally with `all-MiniLM-L6-v2` (transformers.js, cached in `.cache/models`) and matched in Postgres with pgvector. Hirers see matches on `/recommendations` and `/onboarding/suggestions`; creators and agencies see hirers whose needs fit them.
+
+- `npm run ai:backfill` embeds every talent profile, hirer need and hire request that is new or changed (local Supabase only). `npm run db:seed` runs it automatically at the end.
+- Match reasons are rule-based by default. Set `ANTHROPIC_API_KEY` (or run `ant auth login`) to have Claude write them; the UI labels which kind you're seeing.
+- Demo accounts are included in matches outside production; override with `AI_INCLUDE_DEMO=true|false`.
+
 ## Design tokens
 
 Defined in `src/app/globals.css` (Tailwind v4 `@theme`), usable as utilities such as `bg-surface`, `text-text-muted`, `bg-accent text-on-accent`, `rounded-xl`.

@@ -2,7 +2,7 @@
 // Generates demo media locally with ffmpeg (no downloads, no stock footage, no faces):
 //   .cache/reels/<key>.mp4     720x1280 H.264, 5–8 s, no audio
 //   .cache/posters/<key>.jpg   frame at 1 s
-//   .cache/avatars/<handle>.jpg 512x512 gradient + initials
+//   .cache/avatars/<handle>.jpg 512x512 gradient + initials (agency logos too)
 // Each discipline gets its own look; "before" clips are desaturated, flat and noisy.
 // Files that already exist are skipped. Usage: node scripts/seed/generate-media.mjs
 
@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CREATORS, HIRERS, allReels, initials } from "./demo-data.mjs";
+import { AGENCIES, CREATORS, HIRERS, allReels, initials } from "./demo-data.mjs";
 import {
   canvas,
   drawText,
@@ -250,10 +250,11 @@ export function generateAll({ log = console.log } = {}) {
     log(`  [${i}/${reels.length}] ${reel.key}${existed ? " (cached)" : ""}`);
   }
   for (const c of CREATORS) generateAvatar(c, c.primary);
+  for (const a of AGENCIES) generateAvatar(a, a.primary); // agency logos
   for (const h of HIRERS) generateAvatar(h, "motion_designer");
   rmSync(DIRS.text, { recursive: true, force: true });
   const mb = (mediaTotalBytes() / 1024 / 1024).toFixed(1);
-  log(`Media ready in ${CACHE} — ${reels.length} reels, ${CREATORS.length + HIRERS.length} avatars, ${mb} MB total`);
+  log(`Media ready in ${CACHE} — ${reels.length} reels, ${CREATORS.length + AGENCIES.length + HIRERS.length} avatars, ${mb} MB total`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

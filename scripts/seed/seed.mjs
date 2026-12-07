@@ -2,13 +2,15 @@
 // Seeds fictional demo creators, reels, before/after pairs and hirers into the LOCAL Supabase.
 // Idempotent: existing demo accounts are cleared first, then everything is recreated.
 // Media is generated locally with ffmpeg (cached in scripts/seed/.cache/).
-// Usage: npm run db:seed   (remove with npm run db:seed:clear)
+// Finishes by running the AI embedding backfill (scripts/ai/backfill.mjs) so matching works.
+// Usage: npm run db:seed   (remove with npm run db:seed:clear; skip the backfill with --no-backfill)
 
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CREATORS, DEMO_EMAIL_DOMAIN, HIRERS } from "./demo-data.mjs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { AGENCIES, CREATORS, DEMO_EMAIL_DOMAIN, HIRERS } from "./demo-data.mjs";
 import { DIRS, generateAll, mediaTotalBytes } from "./generate-media.mjs";
 import { adminClient, clearDemo } from "./lib.mjs";
 
@@ -169,21 +171,80 @@ async function main() {
     }
     console.log(`    ✓ @${c.handle} (${c.primary}, ${c.city}, ${c.country}) — ${c.reels.length} reels`);
   }
+  for (const a of AGENCIES) {
+    const reelTimes = a.reels.map((r) => agoFor(r.key));
+    const joinedAt = Math.min(...reelTimes) - 5 * DAY;
+    const userId = await createAccount(supabase, a, { role: "agency" }, joinedAt);
+    await check(
+      supabase.from("editor_profiles").insert({
+        user_id: userId,
+        kind: "agency",
+        handle: a.handle,
+        headline: a.headline,
+        bio: a.bio,
+        niches: a.niches,
+        styles: a.styles,
+        tools: a.tools,
+        languages: a.languages,
+        services: a.services,
+        team_size: a.teamSize,
+        budget_min_cents: a.budgetMin,
+        budget_max_cents: a.budgetMax,
+        website: a.website,
+        other_countries: a.otherCountries,
+        turnaround_days: a.turnaround,
+        availability: a.availability,
+        primary_discipline: a.primary,
+        secondary_disciplines: a.secondary,
+        created_at: new Date(joinedAt).toISOString(),
+      }),
+      `insert agency profile ${a.handle}`,
+    );
+    for (const r of a.reels) {
+      await insertReel(supabase, userId, a, r, r.key, r.title, agoFor(r.key));
+      reelCount++;
+    }
+    console.log(`    ✓ agency @${a.handle} (${a.services.length} services, ${a.city}, ${a.country}) — ${a.reels.length} reels`);
+  }
   for (const h of HIRERS) {
-    await createAccount(supabase, h, { role: "hirer", company: h.company }, NOW - 20 * DAY);
-    console.log(`    ✓ hirer ${h.name} (${h.company}, ${h.city}, ${h.country})`);
+    const userId = await createAccount(supabase, h, { role: "hirer", company: h.company }, NOW - 20 * DAY);
+    if (h.needs) {
+      // embedded by the AI backfill below
+      await check(
+        supabase.from("hirer_needs").insert({
+          hirer_id: userId,
+          description: h.needs.description,
+          disciplines: h.needs.disciplines,
+          talent_kind: h.needs.talentKind,
+          budget_min_cents: h.needs.budgetMin,
+          budget_max_cents: h.needs.budgetMax,
+          share_with_creators: true,
+        }),
+        `insert hirer needs ${h.handle}`,
+      );
+    }
+    console.log(`    ✓ hirer ${h.name} (${h.company}, ${h.city}, ${h.country})${h.needs ? " + needs" : ""}`);
   }
 
   const byDiscipline = {};
   for (const c of CREATORS) byDiscipline[c.primary] = (byDiscipline[c.primary] ?? 0) + 1;
-  const countries = new Set([...CREATORS, ...HIRERS].map((p) => p.country));
+  const countries = new Set([...CREATORS, ...AGENCIES, ...HIRERS].map((p) => p.country));
   console.log("\nDone.");
   console.log(`  Creators: ${CREATORS.length} (${Object.entries(byDiscipline).map(([d, n]) => `${d} ${n}`).join(", ")})`);
-  console.log(`  Hirers:   ${HIRERS.length}`);
+  console.log(`  Agencies: ${AGENCIES.length} (${AGENCIES.map((a) => a.country).join(", ")})`);
+  console.log(`  Hirers:   ${HIRERS.length} (${HIRERS.filter((h) => h.needs).length} with hiring needs)`);
   console.log(`  Countries: ${countries.size} (${[...countries].join(", ")})`);
   console.log(`  Reels:    ${reelCount} rows (${reelCount - pairCount} in the feed + ${pairCount} "before" clips), ${pairCount} before/after pairs`);
   console.log(`  Sign in:  <handle>@${DEMO_EMAIL_DOMAIN} via magic link (local inbox). All accounts are is_demo = true.`);
   console.log("  Remove with: npm run db:seed:clear");
+
+  if (process.argv.includes("--no-backfill")) {
+    console.log("\nSkipped the AI backfill. Run it with: npm run ai:backfill");
+    return;
+  }
+  console.log("\nRunning the AI embedding backfill (npm run ai:backfill)…");
+  const backfill = join(dirname(fileURLToPath(import.meta.url)), "..", "ai", "backfill.mjs");
+  execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", backfill], { stdio: "inherit" });
 }
 
 main().catch((err) => {

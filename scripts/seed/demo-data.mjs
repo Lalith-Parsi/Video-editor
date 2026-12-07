@@ -289,6 +289,120 @@ export const CREATORS = [
   },
 ];
 
+// Fictional full-service agencies (role 'agency', editor_profiles.kind 'agency').
+// name = agency name, avatar = generated logo, country/city/timezone = HQ. Budgets in USD cents.
+export const AGENCIES = [
+  {
+    handle: "halcyon_frame_demo",
+    name: "Halcyon Frame Studio (demo)",
+    country: "DE",
+    city: "Berlin",
+    timezone: "Europe/Berlin",
+    primary: "motion_designer",
+    secondary: ["video_editor", "3d_artist"],
+    headline: "End-to-end product launch films for software and hardware brands",
+    bio: "A small full-service studio for launch videos: we write the script, storyboard, shoot or animate the product, edit, add sound and deliver every cut-down for social. Recent work includes launch films for consumer electronics, fintech apps and a smart-home device.",
+    niches: ["Ads", "Explainers", "Product renders"],
+    styles: ["Kinetic typography", "Cinematic", "Photoreal"],
+    tools: ["After Effects", "Cinema 4D", "Premiere Pro", "DaVinci Resolve"],
+    languages: ["English", "German"],
+    services: ["strategy", "scripting", "filming", "editing", "motion", "3d", "music", "delivery"],
+    teamSize: "6-15",
+    budgetMin: 800000,
+    budgetMax: 4000000,
+    website: "https://example.com/halcyon-frame",
+    otherCountries: ["NL", "AT"],
+    turnaround: 30,
+    availability: "available",
+    reels: [
+      { key: "halcyon-1", title: "Smart speaker launch film", niche: "Ads", style: "Cinematic", discipline: "motion_designer", seconds: 7 },
+      { key: "halcyon-2", title: "Fintech app product launch", niche: "Explainers", style: "Kinetic typography", discipline: "motion_designer", seconds: 6 },
+    ],
+  },
+  {
+    handle: "polygon_harbor_demo",
+    name: "Polygon Harbor (demo)",
+    country: "MX",
+    city: "Mexico City",
+    timezone: "America/Mexico_City",
+    primary: "blender_artist",
+    secondary: ["3d_artist", "motion_designer"],
+    headline: "3D and CGI studio for product and fashion brands",
+    bio: "A Blender-first CGI studio making product animations, CGI fashion films and 3D social ads. We model from CAD or photos, light, animate and deliver loops for e-commerce and paid social.",
+    niches: ["Product renders", "Ads", "Abstract loops"],
+    styles: ["Photoreal", "Stylized", "Geometry nodes"],
+    tools: ["Blender", "Substance Painter", "Houdini"],
+    languages: ["Spanish", "English"],
+    services: ["3d", "animation", "motion", "music", "delivery"],
+    teamSize: "16-50",
+    budgetMin: 500000,
+    budgetMax: 2500000,
+    website: "https://example.com/polygon-harbor",
+    otherCountries: ["US", "CO"],
+    turnaround: 21,
+    availability: "limited",
+    reels: [
+      { key: "polygon-1", title: "CGI perfume bottle hero shot", niche: "Product renders", style: "Photoreal", discipline: "blender_artist", seconds: 6 },
+      { key: "polygon-2", title: "3D social ad loop for a watch", niche: "Ads", style: "Stylized", discipline: "3d_artist", seconds: 6 },
+    ],
+  },
+  {
+    handle: "lumen_loom_demo",
+    name: "Lumen & Loom Media (demo)",
+    country: "IN",
+    city: "Bengaluru",
+    timezone: "Asia/Kolkata",
+    primary: "video_editor",
+    secondary: ["motion_designer"],
+    headline: "YouTube and social video production at volume, in 9 languages",
+    bio: "We run content for creators and brands: filming, editing, thumbnails, captions and localization into 9 languages. Weekly YouTube videos, Shorts and Reels with a dedicated producer.",
+    niches: ["YouTube", "Podcasts", "Ads"],
+    styles: ["Retention editing", "Captions", "Fast cuts"],
+    tools: ["Premiere Pro", "After Effects", "CapCut"],
+    languages: ["English", "Hindi", "Kannada", "Tamil"],
+    services: ["filming", "editing", "motion", "voiceover", "localization", "delivery"],
+    teamSize: "51+",
+    budgetMin: 200000,
+    budgetMax: 1500000,
+    website: "https://example.com/lumen-loom",
+    otherCountries: ["AE", "SG"],
+    turnaround: 7,
+    availability: "available",
+    reels: [
+      { key: "lumen-1", title: "Tech review channel, weekly edit", niche: "YouTube", style: "Retention editing", discipline: "video_editor", seconds: 6 },
+      { key: "lumen-2", title: "Podcast clips localized to Hindi", niche: "Podcasts", style: "Captions", discipline: "video_editor", seconds: 5 },
+    ],
+  },
+  {
+    handle: "kestrel_kids_demo",
+    name: "Kestrel Kids Animation (demo)",
+    country: "AU",
+    city: "Melbourne",
+    timezone: "Australia/Melbourne",
+    primary: "illustrator",
+    secondary: ["motion_designer"],
+    headline: "2D animated explainers and kids' series, from script to voice",
+    bio: "An illustration and 2D animation studio for education companies and children's media. We write, design characters, storyboard, animate, cast voices and score, then deliver in every format you need.",
+    niches: ["Character design", "Storyboards", "Children's books", "Explainers"],
+    styles: ["Flat", "2D animation", "Character animation"],
+    tools: ["Procreate", "Toon Boom", "After Effects"],
+    languages: ["English"],
+    services: ["scripting", "illustration", "animation", "voiceover", "music"],
+    teamSize: "6-15",
+    budgetMin: 600000,
+    budgetMax: 3000000,
+    website: "https://example.com/kestrel-kids",
+    otherCountries: ["NZ"],
+    turnaround: 28,
+    availability: "available",
+    reels: [
+      { key: "kestrel-1", title: "Animated maths explainer for kids", niche: "Explainers", style: "2D animation", discipline: "illustrator", seconds: 6 },
+      { key: "kestrel-2", title: "Character turnaround for a kids' series", niche: "Character design", style: "Flat", discipline: "illustrator", seconds: 6 },
+    ],
+  },
+];
+
+// `needs` becomes the hirer's hirer_needs row (what they're hiring for); budgets in USD cents.
 export const HIRERS = [
   {
     handle: "hirer_marlowe_demo",
@@ -297,6 +411,14 @@ export const HIRERS = [
     country: "GB",
     city: "Manchester",
     timezone: "Europe/London",
+    needs: {
+      description:
+        "We're launching a new language-learning app and want an agency to make the product launch video end to end: strategy, script, filming or animation, edit, music, plus 15-second cut-downs for social.",
+      disciplines: ["motion_designer", "video_editor"],
+      talentKind: "agency",
+      budgetMin: 1000000,
+      budgetMax: 3000000,
+    },
   },
   {
     handle: "hirer_sakura_demo",
@@ -305,13 +427,21 @@ export const HIRERS = [
     country: "SE",
     city: "Malmö",
     timezone: "Europe/Stockholm",
+    needs: {
+      description:
+        "Blender product animations for a sneaker brand: photoreal 3D renders and turntable loops of a sneaker collab with our game, for Instagram and the product page.",
+      disciplines: ["blender_artist", "3d_artist"],
+      talentKind: "creator",
+      budgetMin: 100000,
+      budgetMax: 500000,
+    },
   },
 ];
 
 /** Every reel to generate media for, with the owner and discipline attached. */
 export function allReels() {
   const out = [];
-  for (const c of CREATORS) {
+  for (const c of [...CREATORS, ...AGENCIES]) {
     for (const r of c.reels) {
       out.push({ ...r, handle: c.handle, discipline: r.discipline ?? c.primary, variant: "after" });
       if (r.before) {
@@ -333,7 +463,7 @@ export function allReels() {
 export function initials(name) {
   return name
     .split(/[\s-]+/)
-    .filter(Boolean)
+    .filter((p) => /^[A-Za-z]/.test(p)) // skip "&", "(demo)"
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join("");

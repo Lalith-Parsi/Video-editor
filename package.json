@@ -15,6 +15,7 @@
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
     "db:seed": "node scripts/seed/seed.mjs",
     "db:seed:clear": "node scripts/seed/clear.mjs",
+    "ai:backfill": "node --experimental-strip-types --no-warnings scripts/ai/backfill.mjs",
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
   },
   "dependencies": {
