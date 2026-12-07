@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminLink } from "./admin-link";
 
@@ -19,6 +20,12 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <Suspense fallback={null}>
           <AdminLink className="flex min-h-11 items-center rounded-pill border border-border px-4 text-sm font-semibold hover:border-text-muted" />
         </Suspense>
+        <Link
+          href="/admin/feedback"
+          className="flex min-h-11 items-center rounded-pill border border-border px-4 text-sm font-semibold hover:border-text-muted"
+        >
+          Feedback
+        </Link>
       </nav>
       {children}
     </div>

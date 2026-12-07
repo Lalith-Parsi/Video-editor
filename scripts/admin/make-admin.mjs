@@ -23,6 +23,15 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
   usage(`Not an email address: ${email}`);
 
 function localSupabaseEnv() {
+  if (process.env.HOSTED_SUPABASE_URL) {
+    if (process.env.ALLOW_HOSTED_DEMO !== "yes" || !process.env.HOSTED_SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error("Hosted target needs ALLOW_HOSTED_DEMO=yes and HOSTED_SUPABASE_SERVICE_ROLE_KEY.");
+    }
+    return {
+      API_URL: process.env.HOSTED_SUPABASE_URL,
+      SERVICE_ROLE_KEY: process.env.HOSTED_SUPABASE_SERVICE_ROLE_KEY,
+    };
+  }
   let out;
   try {
     out = execFileSync("npx", ["supabase", "status", "-o", "env"], {

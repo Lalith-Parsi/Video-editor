@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import { Suspense } from "react";
+import { FeedbackButton } from "@/components/feedback-button";
 import { SiteHeader, SiteHeaderFallback } from "@/components/site-header";
 import "./globals.css";
 
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SiteHeader />
         </Suspense>
         {children}
+        <FeedbackButton />
       </body>
     </html>
   );

@@ -49,7 +49,7 @@ export function findFfmpeg(): Promise<string | null> {
       "ffmpeg",
       "/opt/homebrew/bin/ffmpeg",
       "/usr/local/bin/ffmpeg",
-    ].filter((c): c is string => !!c && (c === "ffmpeg" || existsSync(c)));
+    ].filter((c): c is string => !!c && (c === "ffmpeg" || existsSync(/*turbopackIgnore: true*/ c)));
     for (const c of candidates) {
       if (await run(c, ["-hide_banner", "-version"], true)) return c;
     }

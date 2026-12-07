@@ -45,3 +45,4 @@ scripts/seed/.cache/
 
 # local AI model cache
 /.cache/
+.env.hosted

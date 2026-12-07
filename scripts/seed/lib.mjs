@@ -27,8 +27,31 @@ function localSupabaseEnv() {
   return env;
 }
 
-/** Service-role client for the LOCAL Supabase only. Refuses any other host. */
+/**
+ * Hosted Supabase target, opted into explicitly: HOSTED_SUPABASE_URL, HOSTED_SUPABASE_SERVICE_ROLE_KEY
+ * and ALLOW_HOSTED_DEMO=yes (put them in the git-ignored .env.hosted; see `npm run hosted:seed`).
+ */
+export function hostedSupabaseEnv() {
+  const url = process.env.HOSTED_SUPABASE_URL;
+  if (!url) return null;
+  if (process.env.ALLOW_HOSTED_DEMO !== "yes") {
+    throw new Error("HOSTED_SUPABASE_URL is set but ALLOW_HOSTED_DEMO is not \"yes\". Refusing to touch a hosted database.");
+  }
+  const key = process.env.HOSTED_SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("HOSTED_SUPABASE_SERVICE_ROLE_KEY is missing.");
+  if (new URL(url).protocol !== "https:") throw new Error("HOSTED_SUPABASE_URL must be https.");
+  return { API_URL: url, SERVICE_ROLE_KEY: key };
+}
+
+/** Service-role client for the LOCAL Supabase, or the hosted one when explicitly opted in. */
 export function adminClient() {
+  const hosted = hostedSupabaseEnv();
+  if (hosted) {
+    const supabase = createClient(hosted.API_URL, hosted.SERVICE_ROLE_KEY, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    return { supabase, apiUrl: hosted.API_URL };
+  }
   const env = localSupabaseEnv();
   const host = new URL(env.API_URL).hostname;
   if (host !== "127.0.0.1" && host !== "localhost") {

@@ -17,7 +17,10 @@
     "db:seed:clear": "node scripts/seed/clear.mjs",
     "ai:backfill": "node --experimental-strip-types --no-warnings scripts/ai/backfill.mjs",
     "admin:grant": "node scripts/admin/make-admin.mjs",
-    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
+    "hosted:seed": "node --env-file=.env.hosted scripts/seed/seed.mjs",
+    "hosted:seed:clear": "node --env-file=.env.hosted scripts/seed/clear.mjs",
+    "hosted:admin": "node --env-file=.env.hosted scripts/admin/make-admin.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
