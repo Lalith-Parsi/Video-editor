@@ -77,5 +77,5 @@ export async function saveHirerProfile(
   }
 
   revalidatePath("/", "layout");
-  redirect("/explore");
+  redirect("/onboarding/needs");
 }

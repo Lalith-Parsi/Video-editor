@@ -130,3 +130,34 @@ export function sharedTopics(text: string, pool: string[]): string[] {
   }
   return out;
 }
+
+/**
+ * Disciplines implied by free text, most specific first, when the viewer didn't pick any.
+ * Only the first matching group is used so "Blender product animations" means 3D/Blender,
+ * not also motion design.
+ */
+const DISCIPLINE_HINTS: { pattern: RegExp; disciplines: string[] }[] = [
+  { pattern: /\bblender\b/i, disciplines: ["blender_artist", "3d_artist"] },
+  {
+    pattern: /\b(3d|cgi|render(s|ing)?|cinema ?4d|maya|houdini|unreal)\b/i,
+    disciplines: ["3d_artist", "blender_artist"],
+  },
+  {
+    pattern:
+      /\b(illustrat\w*|drawing|storyboard\w*|comic\w*|character design)\b/i,
+    disciplines: ["illustrator"],
+  },
+  {
+    pattern: /\b(animat\w*|motion|explainer\w*|after effects|kinetic)\b/i,
+    disciplines: ["motion_designer"],
+  },
+  {
+    pattern:
+      /\b(edit\w*|youtube|podcast\w*|wedding\w*|vlog\w*|shorts|tiktok|reels?)\b/i,
+    disciplines: ["video_editor"],
+  },
+];
+
+export function inferDisciplines(text: string): string[] {
+  return DISCIPLINE_HINTS.find((h) => h.pattern.test(text))?.disciplines ?? [];
+}

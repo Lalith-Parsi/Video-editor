@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { RecommendedHirers } from "@/components/ai/recommended-hirers";
 import { REEL_LIMITS, videoStorage } from "@/lib/media/video-storage";
 import { REEL_COLUMNS } from "@/lib/reels";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +12,11 @@ export const metadata: Metadata = { title: "Your reels" };
 export default function StudioReelsPage() {
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-12">
+      <Suspense>
+        <div className="mb-10 empty:hidden">
+          <RecommendedHirers limit={4} />
+        </div>
+      </Suspense>
       <Suspense
         fallback={
           <div aria-busy="true" className="flex flex-col gap-6">

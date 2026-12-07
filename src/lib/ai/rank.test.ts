@@ -132,3 +132,16 @@ test("rule-based reasons read naturally", () => {
     ["Product renders", "Blender"],
   );
 });
+
+test("infers the most specific discipline from free text", async () => {
+  const { inferDisciplines } = await import("./rank.ts");
+  assert.deepEqual(
+    inferDisciplines("Blender product animations for a sneaker brand"),
+    ["blender_artist", "3d_artist"],
+  );
+  assert.deepEqual(inferDisciplines("Explainer animation for our app"), [
+    "motion_designer",
+  ]);
+  assert.deepEqual(inferDisciplines("Weekly YouTube edits"), ["video_editor"]);
+  assert.deepEqual(inferDisciplines("Something nice"), []);
+});

@@ -14,6 +14,7 @@ import {
 } from "./profile-text";
 import {
   rankCandidates,
+  inferDisciplines,
   ruleBasedReason,
   sharedTopics,
   type RankCandidate,
@@ -276,7 +277,10 @@ export async function recommendTalent(
   const ranked = rankCandidates(
     candidates,
     {
-      wantedDisciplines: needs?.disciplines ?? [],
+      wantedDisciplines:
+        needs?.disciplines?.length && !opts.query
+          ? needs.disciplines
+          : inferDisciplines(requestText),
       budgetMaxCents: needs?.budget_max_cents ?? null,
       viewerUtcOffsetMinutes: viewerOffset,
       includeDemo: includeDemo(),
