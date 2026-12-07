@@ -31,7 +31,7 @@ export type ClaudeImage = {
 
 /**
  * One structured-output Claude call for an AI feature: checks credentials and the per-user
- * hourly limit, uses claude-opus-5-5 with adaptive thinking, the given effort, a JSON schema
+ * hourly limit, uses claude-sonnet-5-5 with adaptive thinking, the given effort, a JSON schema
  * (validated again with zod), server-side refusal fallbacks, and logs tokens/latency to ai_calls.
  * Never throws: callers fall back to rule-based output when ok is false.
  */
@@ -126,10 +126,10 @@ export async function claudeJson<T>(opts: {
   }
 }
 
-/** Approximate USD cost of a call at claude-opus-5-5 list prices ($4 / $20 per million tokens). */
+/** Approximate USD cost of a call at claude-sonnet-5-5 list prices ($2 / $10 per million tokens). */
 export function estimateCostUsd(
   inputTokens: number,
   outputTokens: number,
 ): number {
-  return (inputTokens * 4 + outputTokens * 20) / 1_000_000;
+  return (inputTokens * 2 + outputTokens * 10) / 1_000_000;
 }

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 /** The one model used for AI features. */
-export const CLAUDE_MODEL = "claude-opus-5-5";
+export const CLAUDE_MODEL = "claude-sonnet-5-5";
 export const SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 let client: Anthropic | null = null;
