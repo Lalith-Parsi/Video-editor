@@ -11,7 +11,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { sendHireRequest, type HireFormState } from "@/app/requests/actions";
+import { AGENCY_SERVICES } from "@/lib/agencies";
 import { DISCIPLINES, isDiscipline } from "@/lib/disciplines";
+import { formatBudgetRange } from "@/app/requests/request-ui";
 import { formatUsd } from "@/lib/format";
 import { gmtOffsetLabel } from "@/lib/geo";
 
@@ -22,7 +24,19 @@ type Editor = {
   rateMinCents: number | null;
   primaryDiscipline?: string | null;
   timezone?: string | null;
+  kind?: "creator" | "agency";
+  budgetMaxCents?: number | null;
 };
+
+const TIMELINES = [
+  { value: "", label: "Flexible" },
+  { value: "2 weeks", label: "2 weeks" },
+  { value: "1 month", label: "1 month" },
+  { value: "3 months", label: "3 months" },
+  { value: "custom", label: "Other" },
+] as const;
+
+type TimelineChoice = (typeof TIMELINES)[number]["value"];
 
 const DEADLINES = [
   { value: "", label: "Flexible" },
@@ -102,7 +116,10 @@ export function HireSheet({
     sendHireRequest,
     initialState,
   );
+  const isAgency = editor.kind === "agency";
   const [deadlineChoice, setDeadlineChoice] = useState<DeadlineChoice>("");
+  const [timelineChoice, setTimelineChoice] = useState<TimelineChoice>("");
+  const [customTimeline, setCustomTimeline] = useState("");
   const [customDate, setCustomDate] = useState("");
   const [today] = useState(() => localDate());
   // Client-only (the sheet opens after a click), so the current offset is safe to compute here.
@@ -111,8 +128,12 @@ export function HireSheet({
   const uid = useId();
   const titleId = `${uid}-title`;
 
-  const firstName = editor.name.split(" ")[0] || `@${editor.handle}`;
-  const rate = formatUsd(editor.rateMinCents);
+  const firstName = isAgency
+    ? editor.name
+    : editor.name.split(" ")[0] || `@${editor.handle}`;
+  const rate = isAgency
+    ? formatBudgetRange(editor.rateMinCents, editor.budgetMaxCents)
+    : formatUsd(editor.rateMinCents);
   const sent = state.status === "success";
   const defaultDiscipline =
     state.values.discipline ??
@@ -202,7 +223,11 @@ export function HireSheet({
             {!sent && (
               <p className="mt-1 text-sm text-text-muted">
                 @{editor.handle}
-                {rate ? ` · Starts at ${rate}` : ""}
+                {isAgency
+                  ? ` · Agency${rate ? ` · Typical project ${rate}` : ""}`
+                  : rate
+                    ? ` · Starts at ${rate}`
+                    : ""}
               </p>
             )}
           </div>
@@ -225,8 +250,9 @@ export function HireSheet({
               Request sent to {state.editorName ?? editor.name}
             </p>
             <p className="max-w-sm text-sm text-text-muted">
-              {firstName} will see it in their inbox and can accept or decline.
-              You can follow it on your requests page.
+              {isAgency ? "The agency" : firstName} will see it in their inbox
+              and can accept or decline. You can follow it on your requests
+              page.
             </p>
             <div className="mt-2 flex w-full flex-col gap-3 sm:flex-row">
               <Link
@@ -247,190 +273,217 @@ export function HireSheet({
           </div>
         ) : (
           <form action={formAction} className="mt-5 flex flex-col gap-5">
-            <input type="hidden" name="editorId" value={editor.userId} />
-            <input type="hidden" name="deadline" value={deadline} />
-
-            {err.form && (
-              <p
-                role="alert"
-                className="rounded-md border border-danger/40 px-3 py-2 text-sm text-danger"
-              >
-                {err.form}
-              </p>
-            )}
-
-            <div className="flex flex-col gap-2">
-              <span id={`${uid}-need`} className="font-semibold">
-                What do you need?
-              </span>
-              <label htmlFor={`${uid}-discipline`} className="sr-only">
-                Kind of creator
-              </label>
-              <select
-                id={`${uid}-discipline`}
-                name="discipline"
-                defaultValue={defaultDiscipline}
-                aria-describedby={`${uid}-need${err.discipline ? ` ${uid}-discipline-error` : ""}`}
-                aria-invalid={!!err.discipline}
-                className={`${inputClass} min-h-12 cursor-pointer`}
-              >
-                {DISCIPLINES.map((d) => (
-                  <option key={d.slug} value={d.slug}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-              <FieldError
-                id={`${uid}-discipline-error`}
-                message={err.discipline}
+            {isAgency ? (
+              <AgencyFields
+                uid={uid}
+                firstName={firstName}
+                state={state}
+                inputClass={inputClass}
+                editor={editor}
+                timelineChoice={timelineChoice}
+                setTimelineChoice={setTimelineChoice}
+                customTimeline={customTimeline}
+                setCustomTimeline={setCustomTimeline}
               />
-              <label htmlFor={`${uid}-package`} className="sr-only">
-                Project summary
-              </label>
-              <input
-                id={`${uid}-package`}
-                name="package"
-                data-autofocus
-                maxLength={120}
-                defaultValue={state.values.package ?? ""}
-                placeholder="e.g. 4 TikTok edits from a podcast episode"
-                aria-invalid={!!err.package}
-                aria-describedby={`${uid}-need${err.package ? ` ${uid}-package-error` : ""}`}
-                className={inputClass}
-              />
-              <FieldError id={`${uid}-package-error`} message={err.package} />
-            </div>
+            ) : (
+              <>
+                <input type="hidden" name="editorId" value={editor.userId} />
+                <input type="hidden" name="deadline" value={deadline} />
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${uid}-budget`} className="font-semibold">
-                Budget{" "}
-                <span className="font-normal text-text-muted">
-                  (USD, optional)
-                </span>
-              </label>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
-                  aria-hidden="true"
-                >
-                  $
-                </span>
-                <input
-                  id={`${uid}-budget`}
-                  name="budget"
-                  type="number"
-                  inputMode="decimal"
-                  min={1}
-                  step="any"
-                  defaultValue={state.values.budget ?? ""}
-                  placeholder={
-                    editor.rateMinCents
-                      ? String(Math.round(editor.rateMinCents / 100))
-                      : "250"
-                  }
-                  aria-invalid={!!err.budget}
-                  aria-describedby={
-                    err.budget ? `${uid}-budget-error` : undefined
-                  }
-                  className={`${inputClass} pl-7`}
-                />
-              </div>
-              <FieldError id={`${uid}-budget-error`} message={err.budget} />
-            </div>
-
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 font-semibold">Deadline</legend>
-              {offset && (
-                <p className="-mt-1 mb-1 text-sm text-text-muted">
-                  {firstName} is on {offset}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {DEADLINES.map((opt) => {
-                  const selected = deadlineChoice === opt.value;
-                  return (
-                    <button
-                      key={opt.value || "none"}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setDeadlineChoice(opt.value)}
-                      className={`min-h-11 rounded-pill border px-4 text-sm font-semibold transition-colors ${
-                        selected
-                          ? "border-accent bg-accent text-on-accent"
-                          : "border-border hover:border-text-muted"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {deadlineChoice === "custom" && (
-                <div className="mt-1 flex flex-col gap-2">
-                  <label
-                    htmlFor={`${uid}-date`}
-                    className="text-sm text-text-muted"
+                {err.form && (
+                  <p
+                    role="alert"
+                    className="rounded-md border border-danger/40 px-3 py-2 text-sm text-danger"
                   >
-                    Deliver by
+                    {err.form}
+                  </p>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <span id={`${uid}-need`} className="font-semibold">
+                    What do you need?
+                  </span>
+                  <label htmlFor={`${uid}-discipline`} className="sr-only">
+                    Kind of creator
+                  </label>
+                  <select
+                    id={`${uid}-discipline`}
+                    name="discipline"
+                    defaultValue={defaultDiscipline}
+                    aria-describedby={`${uid}-need${err.discipline ? ` ${uid}-discipline-error` : ""}`}
+                    aria-invalid={!!err.discipline}
+                    className={`${inputClass} min-h-12 cursor-pointer`}
+                  >
+                    {DISCIPLINES.map((d) => (
+                      <option key={d.slug} value={d.slug}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError
+                    id={`${uid}-discipline-error`}
+                    message={err.discipline}
+                  />
+                  <label htmlFor={`${uid}-package`} className="sr-only">
+                    Project summary
                   </label>
                   <input
-                    id={`${uid}-date`}
-                    type="date"
-                    min={today}
-                    value={customDate}
-                    onChange={(e) => setCustomDate(e.target.value)}
-                    aria-invalid={!!err.deadline}
+                    id={`${uid}-package`}
+                    name="package"
+                    data-autofocus
+                    maxLength={120}
+                    defaultValue={state.values.package ?? ""}
+                    placeholder="e.g. 4 TikTok edits from a podcast episode"
+                    aria-invalid={!!err.package}
+                    aria-describedby={`${uid}-need${err.package ? ` ${uid}-package-error` : ""}`}
                     className={inputClass}
                   />
+                  <FieldError
+                    id={`${uid}-package-error`}
+                    message={err.package}
+                  />
                 </div>
-              )}
-              <FieldError id={`${uid}-deadline-error`} message={err.deadline} />
-            </fieldset>
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${uid}-message`} className="font-semibold">
-                Brief
-              </label>
-              <textarea
-                id={`${uid}-message`}
-                name="message"
-                required
-                maxLength={4000}
-                rows={5}
-                defaultValue={state.values.message ?? ""}
-                placeholder={`Tell ${firstName} about the project: platform, length, style, references.`}
-                aria-invalid={!!err.message}
-                aria-describedby={
-                  err.message ? `${uid}-message-error` : undefined
-                }
-                className={`${inputClass} resize-y`}
-              />
-              <FieldError id={`${uid}-message-error`} message={err.message} />
-            </div>
+                <div className="flex flex-col gap-2">
+                  <label htmlFor={`${uid}-budget`} className="font-semibold">
+                    Budget{" "}
+                    <span className="font-normal text-text-muted">
+                      (USD, optional)
+                    </span>
+                  </label>
+                  <div className="relative">
+                    <span
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+                      aria-hidden="true"
+                    >
+                      $
+                    </span>
+                    <input
+                      id={`${uid}-budget`}
+                      name="budget"
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      step="any"
+                      defaultValue={state.values.budget ?? ""}
+                      placeholder={
+                        editor.rateMinCents
+                          ? String(Math.round(editor.rateMinCents / 100))
+                          : "250"
+                      }
+                      aria-invalid={!!err.budget}
+                      aria-describedby={
+                        err.budget ? `${uid}-budget-error` : undefined
+                      }
+                      className={`${inputClass} pl-7`}
+                    />
+                  </div>
+                  <FieldError id={`${uid}-budget-error`} message={err.budget} />
+                </div>
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`${uid}-footage`} className="font-semibold">
-                Footage link{" "}
-                <span className="font-normal text-text-muted">(optional)</span>
-              </label>
-              <input
-                id={`${uid}-footage`}
-                name="footageUrl"
-                type="url"
-                inputMode="url"
-                defaultValue={state.values.footageUrl ?? ""}
-                placeholder="https://drive.google.com/…"
-                aria-invalid={!!err.footageUrl}
-                aria-describedby={
-                  err.footageUrl ? `${uid}-footage-error` : undefined
-                }
-                className={inputClass}
-              />
-              <FieldError
-                id={`${uid}-footage-error`}
-                message={err.footageUrl}
-              />
-            </div>
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-2 font-semibold">Deadline</legend>
+                  {offset && (
+                    <p className="-mt-1 mb-1 text-sm text-text-muted">
+                      {firstName} is on {offset}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {DEADLINES.map((opt) => {
+                      const selected = deadlineChoice === opt.value;
+                      return (
+                        <button
+                          key={opt.value || "none"}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setDeadlineChoice(opt.value)}
+                          className={`min-h-11 rounded-pill border px-4 text-sm font-semibold transition-colors ${
+                            selected
+                              ? "border-accent bg-accent text-on-accent"
+                              : "border-border hover:border-text-muted"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {deadlineChoice === "custom" && (
+                    <div className="mt-1 flex flex-col gap-2">
+                      <label
+                        htmlFor={`${uid}-date`}
+                        className="text-sm text-text-muted"
+                      >
+                        Deliver by
+                      </label>
+                      <input
+                        id={`${uid}-date`}
+                        type="date"
+                        min={today}
+                        value={customDate}
+                        onChange={(e) => setCustomDate(e.target.value)}
+                        aria-invalid={!!err.deadline}
+                        className={inputClass}
+                      />
+                    </div>
+                  )}
+                  <FieldError
+                    id={`${uid}-deadline-error`}
+                    message={err.deadline}
+                  />
+                </fieldset>
+
+                <div className="flex flex-col gap-2">
+                  <label htmlFor={`${uid}-message`} className="font-semibold">
+                    Brief
+                  </label>
+                  <textarea
+                    id={`${uid}-message`}
+                    name="message"
+                    required
+                    maxLength={4000}
+                    rows={5}
+                    defaultValue={state.values.message ?? ""}
+                    placeholder={`Tell ${firstName} about the project: platform, length, style, references.`}
+                    aria-invalid={!!err.message}
+                    aria-describedby={
+                      err.message ? `${uid}-message-error` : undefined
+                    }
+                    className={`${inputClass} resize-y`}
+                  />
+                  <FieldError
+                    id={`${uid}-message-error`}
+                    message={err.message}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label htmlFor={`${uid}-footage`} className="font-semibold">
+                    Footage link{" "}
+                    <span className="font-normal text-text-muted">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id={`${uid}-footage`}
+                    name="footageUrl"
+                    type="url"
+                    inputMode="url"
+                    defaultValue={state.values.footageUrl ?? ""}
+                    placeholder="https://drive.google.com/…"
+                    aria-invalid={!!err.footageUrl}
+                    aria-describedby={
+                      err.footageUrl ? `${uid}-footage-error` : undefined
+                    }
+                    className={inputClass}
+                  />
+                  <FieldError
+                    id={`${uid}-footage-error`}
+                    message={err.footageUrl}
+                  />
+                </div>
+              </>
+            )}
 
             <button
               type="submit"
@@ -448,5 +501,232 @@ export function HireSheet({
       </div>
     </div>,
     document.body,
+  );
+}
+
+function AgencyFields({
+  uid,
+  firstName,
+  state,
+  inputClass,
+  editor,
+  timelineChoice,
+  setTimelineChoice,
+  customTimeline,
+  setCustomTimeline,
+}: {
+  uid: string;
+  firstName: string;
+  state: HireFormState;
+  inputClass: string;
+  editor: Editor;
+  timelineChoice: TimelineChoice;
+  setTimelineChoice: (v: TimelineChoice) => void;
+  customTimeline: string;
+  setCustomTimeline: (v: string) => void;
+}) {
+  const err = state.errors;
+  const picked = new Set(
+    (state.values.services ?? "").split(",").filter(Boolean),
+  );
+  const timeline =
+    timelineChoice === "custom" ? customTimeline : timelineChoice;
+
+  return (
+    <>
+      <input type="hidden" name="editorId" value={editor.userId} />
+      <input type="hidden" name="kind" value="agency" />
+      <input type="hidden" name="timeline" value={timeline} />
+
+      {err.form && (
+        <p
+          role="alert"
+          className="rounded-md border border-danger/40 px-3 py-2 text-sm text-danger"
+        >
+          {err.form}
+        </p>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-scope`} className="font-semibold">
+          Project scope
+        </label>
+        <textarea
+          id={`${uid}-scope`}
+          name="projectScope"
+          data-autofocus
+          required
+          maxLength={4000}
+          rows={3}
+          defaultValue={state.values.projectScope ?? ""}
+          placeholder="e.g. A 6-video launch campaign: one hero film plus 5 cutdowns for TikTok and Reels"
+          aria-invalid={!!err.projectScope}
+          aria-describedby={err.projectScope ? `${uid}-scope-error` : undefined}
+          className={`${inputClass} resize-y`}
+        />
+        <FieldError id={`${uid}-scope-error`} message={err.projectScope} />
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 font-semibold">
+          Services needed{" "}
+          <span className="font-normal text-text-muted">
+            (pick any that apply)
+          </span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {AGENCY_SERVICES.map((svc) => (
+            <label key={svc.slug} className="relative">
+              <input
+                type="checkbox"
+                name="services"
+                value={svc.slug}
+                defaultChecked={picked.has(svc.slug)}
+                className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+              <span className="flex min-h-11 items-center rounded-pill border border-border px-4 text-sm font-semibold transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-on-accent peer-hover:border-text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+                {svc.label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <FieldError id={`${uid}-services-error`} message={err.services} />
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 font-semibold">
+          Budget range{" "}
+          <span className="font-normal text-text-muted">(USD, optional)</span>
+        </legend>
+        <div className="grid grid-cols-2 gap-3">
+          {(
+            [
+              ["budget", "Minimum", editor.rateMinCents, "2000"],
+              ["budgetMax", "Maximum", editor.budgetMaxCents, "5000"],
+            ] as const
+          ).map(([name, label, hintCents, fallback]) => (
+            <div key={name} className="flex flex-col gap-1">
+              <label
+                htmlFor={`${uid}-${name}`}
+                className="text-sm text-text-muted"
+              >
+                {label}
+              </label>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+                  aria-hidden="true"
+                >
+                  $
+                </span>
+                <input
+                  id={`${uid}-${name}`}
+                  name={name}
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  step="any"
+                  defaultValue={state.values[name] ?? ""}
+                  placeholder={
+                    hintCents ? String(Math.round(hintCents / 100)) : fallback
+                  }
+                  aria-invalid={!!err[name]}
+                  aria-describedby={
+                    err[name] ? `${uid}-${name}-error` : undefined
+                  }
+                  className={`${inputClass} pl-7`}
+                />
+              </div>
+              <FieldError id={`${uid}-${name}-error`} message={err[name]} />
+            </div>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 font-semibold">Timeline</legend>
+        <div className="flex flex-wrap gap-2">
+          {TIMELINES.map((opt) => {
+            const selected = timelineChoice === opt.value;
+            return (
+              <button
+                key={opt.value || "none"}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setTimelineChoice(opt.value)}
+                className={`min-h-11 rounded-pill border px-4 text-sm font-semibold transition-colors ${
+                  selected
+                    ? "border-accent bg-accent text-on-accent"
+                    : "border-border hover:border-text-muted"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+        {timelineChoice === "custom" && (
+          <div className="mt-1 flex flex-col gap-2">
+            <label
+              htmlFor={`${uid}-timeline`}
+              className="text-sm text-text-muted"
+            >
+              Your timeline
+            </label>
+            <input
+              id={`${uid}-timeline`}
+              maxLength={120}
+              value={customTimeline}
+              onChange={(e) => setCustomTimeline(e.target.value)}
+              placeholder="e.g. Live by March 1, shoot in January"
+              aria-invalid={!!err.timeline}
+              aria-describedby={
+                err.timeline ? `${uid}-timeline-error` : undefined
+              }
+              className={inputClass}
+            />
+          </div>
+        )}
+        <FieldError id={`${uid}-timeline-error`} message={err.timeline} />
+      </fieldset>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-message`} className="font-semibold">
+          Brief
+        </label>
+        <textarea
+          id={`${uid}-message`}
+          name="message"
+          required
+          maxLength={4000}
+          rows={5}
+          defaultValue={state.values.message ?? ""}
+          placeholder={`Tell ${firstName} about your brand, audience, goals, deliverables and references.`}
+          aria-invalid={!!err.message}
+          aria-describedby={err.message ? `${uid}-message-error` : undefined}
+          className={`${inputClass} resize-y`}
+        />
+        <FieldError id={`${uid}-message-error`} message={err.message} />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-footage`} className="font-semibold">
+          Links or footage{" "}
+          <span className="font-normal text-text-muted">(optional)</span>
+        </label>
+        <input
+          id={`${uid}-footage`}
+          name="footageUrl"
+          type="url"
+          inputMode="url"
+          defaultValue={state.values.footageUrl ?? ""}
+          placeholder="https://drive.google.com/…"
+          aria-invalid={!!err.footageUrl}
+          aria-describedby={err.footageUrl ? `${uid}-footage-error` : undefined}
+          className={inputClass}
+        />
+        <FieldError id={`${uid}-footage-error`} message={err.footageUrl} />
+      </div>
+    </>
   );
 }

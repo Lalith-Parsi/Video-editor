@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { HireButton } from "@/components/hire-button";
+import { AgencyBadge, formatBudgetRange } from "@/app/requests/request-ui";
+import { serviceLabel } from "@/lib/agencies";
 import { requireViewer } from "@/lib/auth";
 import { disciplineLabel } from "@/lib/disciplines";
 import { formatTurnaround, formatUsd } from "@/lib/format";
@@ -11,16 +13,17 @@ import { createClient } from "@/lib/supabase/server";
 import { availabilityLabel } from "@/lib/validation/editor";
 import { RemoveSavedButton } from "./remove-saved-button";
 
-export const metadata: Metadata = { title: "Saved creators" };
+export const metadata: Metadata = { title: "Saved talent" };
 
 export default function SavedPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
       <h1 className="font-display text-3xl font-bold tracking-tight">
-        Saved creators
+        Saved talent
       </h1>
       <p className="mt-2 text-text-muted">
-        Your shortlist. Compare rates and turnaround, then send a request.
+        Your shortlist of creators and agencies. Compare rates, budgets and
+        turnaround, then send a request.
       </p>
       <Suspense
         fallback={
@@ -43,7 +46,7 @@ async function SavedList() {
   const { data: saves } = await supabase
     .from("saves")
     .select(
-      "editor_id, created_at, editor_profiles(user_id, handle, headline, rate_min_cents, turnaround_days, availability, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone))",
+      "editor_id, created_at, editor_profiles(user_id, kind, handle, headline, rate_min_cents, budget_min_cents, budget_max_cents, services, team_size, turnaround_days, availability, primary_discipline, profiles!editor_profiles_user_id_fkey(name, avatar_url, country, city, timezone))",
     )
     .eq("user_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -69,11 +72,9 @@ async function SavedList() {
         >
           <path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.4 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z" />
         </svg>
-        <h2 className="font-display text-lg font-bold">
-          No saved creators yet
-        </h2>
+        <h2 className="font-display text-lg font-bold">Nothing saved yet</h2>
         <p className="max-w-sm text-text-muted">
-          Tap the heart on a reel to keep a creator on your shortlist.
+          Tap the heart on a reel or an agency to keep them on your shortlist.
         </p>
         <Link
           href="/explore"
@@ -90,16 +91,31 @@ async function SavedList() {
     <ul className="mt-8 flex flex-col gap-3">
       {editors.map((e) => {
         const name = e.profiles?.name ?? `@${e.handle}`;
+        const isAgency = e.kind === "agency";
         const rate = formatUsd(e.rate_min_cents);
+        const budget = formatBudgetRange(
+          e.budget_min_cents,
+          e.budget_max_cents,
+        );
         const turnaround = formatTurnaround(e.turnaround_days);
         const availability = availabilityLabel(e.availability);
-        const discipline = disciplineLabel(e.primary_discipline);
+        const discipline = isAgency
+          ? e.services.slice(0, 3).map(serviceLabel).join(", ") || null
+          : disciplineLabel(e.primary_discipline);
         const location = e.profiles ? formatLocation(e.profiles, now) : null;
-        const facts = [
-          rate && `From ${rate}`,
-          turnaround && `${turnaround} turnaround`,
-          availability,
-        ].filter(Boolean);
+        const facts = (
+          isAgency
+            ? [
+                budget && `Typical project ${budget}`,
+                e.team_size && `Team of ${e.team_size}`,
+                availability,
+              ]
+            : [
+                rate && `From ${rate}`,
+                turnaround && `${turnaround} turnaround`,
+                availability,
+              ]
+        ).filter(Boolean);
         return (
           <li
             key={e.user_id}
@@ -116,7 +132,10 @@ async function SavedList() {
                 size={56}
               />
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate font-semibold">{name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold">{name}</span>
+                  {isAgency && <AgencyBadge />}
+                </span>
                 {(discipline || location) && (
                   <span className="truncate text-sm text-text-muted">
                     {discipline}
@@ -148,9 +167,13 @@ async function SavedList() {
                   userId: e.user_id,
                   handle: e.handle,
                   name,
-                  rateMinCents: e.rate_min_cents,
+                  rateMinCents: isAgency
+                    ? e.budget_min_cents
+                    : e.rate_min_cents,
                   primaryDiscipline: e.primary_discipline,
                   timezone: e.profiles?.timezone ?? null,
+                  kind: isAgency ? "agency" : "creator",
+                  budgetMaxCents: e.budget_max_cents,
                 }}
                 signedIn
                 isSelf={e.user_id === viewer.user.id}

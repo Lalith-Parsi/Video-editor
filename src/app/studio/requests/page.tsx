@@ -3,7 +3,13 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { AnswerButtons } from "@/app/requests/request-buttons";
-import { Fact, formatDate, StatusBadge } from "@/app/requests/request-ui";
+import {
+  AgencyProject,
+  Fact,
+  formatBudgetRange,
+  formatDate,
+  StatusBadge,
+} from "@/app/requests/request-ui";
 import { requireViewer } from "@/lib/auth";
 import { disciplineLabel } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
@@ -44,14 +50,17 @@ function hostOf(url: string): string {
 
 async function Inbox() {
   const viewer = await requireViewer("/studio/requests");
-  if (viewer.profile?.role !== "editor") redirect("/onboarding/role");
-  if (!viewer.editorHandle) redirect("/onboarding/editor");
+  const role = viewer.profile?.role;
+  if (role !== "editor" && role !== "agency") redirect("/onboarding/role");
+  if (!viewer.editorHandle) {
+    redirect(role === "agency" ? "/onboarding/agency" : "/onboarding/editor");
+  }
 
   const supabase = await createClient();
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, discipline, package, budget_cents, deadline, message, footage_url, status, created_at, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url, company, city, country, timezone)",
+      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, hirer:profiles!hire_requests_hirer_id_fkey(name, avatar_url, company, city, country, timezone)",
     )
     .eq("editor_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -85,8 +94,11 @@ async function Inbox() {
               .filter(Boolean)
               .join(" · ") || "A Ritmo.ai hirer";
           const location = r.hirer ? formatLocation(r.hirer, now) : null;
-          const discipline = disciplineLabel(r.discipline);
-          const budget = formatUsd(r.budget_cents);
+          const isAgency = r.target_kind === "agency";
+          const discipline = isAgency ? null : disciplineLabel(r.discipline);
+          const budget = isAgency
+            ? formatBudgetRange(r.budget_cents, r.budget_max_cents)
+            : formatUsd(r.budget_cents);
           const deadline = formatDate(r.deadline);
           return (
             <li
@@ -120,9 +132,23 @@ async function Inbox() {
                     </span>
                   </span>
                 </div>
-                <StatusBadge status={r.status} />
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <StatusBadge status={r.status} />
+                  {isAgency && (
+                    <span className="text-xs font-semibold text-text-muted">
+                      Agency project
+                    </span>
+                  )}
+                </div>
               </div>
 
+              {isAgency && (
+                <AgencyProject
+                  scope={r.project_scope}
+                  services={r.services_needed}
+                  clampScope={false}
+                />
+              )}
               {(discipline || r.package) && (
                 <div className="flex flex-col gap-1">
                   {discipline && (
@@ -138,13 +164,16 @@ async function Inbox() {
               )}
               <p className="whitespace-pre-line">{r.message}</p>
 
-              {(budget || deadline || r.footage_url) && (
+              {(budget || deadline || r.timeline || r.footage_url) && (
                 <dl className="flex flex-wrap gap-6">
                   {budget && <Fact label="Budget" value={budget} />}
                   {deadline && <Fact label="Deadline" value={deadline} />}
+                  {r.timeline && <Fact label="Timeline" value={r.timeline} />}
                   {r.footage_url && (
                     <div className="flex min-w-0 flex-col">
-                      <dt className="text-xs text-text-muted">Footage</dt>
+                      <dt className="text-xs text-text-muted">
+                        {isAgency ? "Links" : "Footage"}
+                      </dt>
                       <dd className="min-w-0">
                         <a
                           href={r.footage_url}

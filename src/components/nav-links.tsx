@@ -27,6 +27,8 @@ export function NavLinks({ role, hasEditorProfile, signedIn }: NavLinksProps) {
     }
   }
 
+  const showHire = !signedIn || role === "hirer";
+
   return (
     <>
       {links.map((l) => (
@@ -34,6 +36,14 @@ export function NavLinks({ role, hasEditorProfile, signedIn }: NavLinksProps) {
           {l.label}
         </Link>
       ))}
+      {showHire && (
+        <Link
+          href="/hire"
+          className="mx-1 flex min-h-11 items-center rounded-pill bg-accent px-4 font-bold text-on-accent hover:brightness-110"
+        >
+          Hire
+        </Link>
+      )}
     </>
   );
 }

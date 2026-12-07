@@ -7,7 +7,14 @@ import { disciplineLabel } from "@/lib/disciplines";
 import { formatUsd } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { WithdrawButton } from "./request-buttons";
-import { Fact, formatDate, StatusBadge } from "./request-ui";
+import {
+  AgencyBadge,
+  AgencyProject,
+  Fact,
+  formatBudgetRange,
+  formatDate,
+  StatusBadge,
+} from "./request-ui";
 
 export const metadata: Metadata = { title: "My hire requests" };
 
@@ -18,7 +25,8 @@ export default function RequestsPage() {
         Hire requests
       </h1>
       <p className="mt-2 text-text-muted">
-        Requests you&apos;ve sent to creators and where they stand.
+        Requests you&apos;ve sent to creators and agencies, and where they
+        stand.
       </p>
       <Suspense
         fallback={
@@ -41,7 +49,7 @@ async function SentRequests() {
   const { data: requests } = await supabase
     .from("hire_requests")
     .select(
-      "id, discipline, package, budget_cents, deadline, message, footage_url, status, created_at, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
+      "id, discipline, package, budget_cents, budget_max_cents, deadline, message, footage_url, status, created_at, target_kind, project_scope, services_needed, timeline, editor_profiles(handle, profiles!editor_profiles_user_id_fkey(name, avatar_url))",
     )
     .eq("hirer_id", viewer.user.id)
     .order("created_at", { ascending: false });
@@ -51,13 +59,13 @@ async function SentRequests() {
       <div className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-10 text-center">
         <h2 className="font-display text-lg font-bold">No requests yet</h2>
         <p className="max-w-sm text-text-muted">
-          Find a creator whose reels fit your project and tap Hire.
+          Find a creator or agency whose reels fit your project and tap Hire.
         </p>
         <Link
-          href="/explore"
+          href="/hire"
           className="mt-2 flex min-h-11 items-center rounded-pill bg-accent px-5 font-bold text-on-accent"
         >
-          Explore reels
+          Find talent
         </Link>
       </div>
     );
@@ -68,9 +76,12 @@ async function SentRequests() {
       {requests.map((r) => {
         const ed = r.editor_profiles;
         const name = ed?.profiles?.name ?? (ed ? `@${ed.handle}` : "Creator");
-        const budget = formatUsd(r.budget_cents);
+        const isAgency = r.target_kind === "agency";
+        const budget = isAgency
+          ? formatBudgetRange(r.budget_cents, r.budget_max_cents)
+          : formatUsd(r.budget_cents);
         const deadline = formatDate(r.deadline);
-        const discipline = disciplineLabel(r.discipline);
+        const discipline = isAgency ? null : disciplineLabel(r.discipline);
         return (
           <li
             key={r.id}
@@ -89,18 +100,31 @@ async function SentRequests() {
                     size={40}
                   />
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-semibold">{name}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold">{name}</span>
+                      {isAgency && <AgencyBadge />}
+                    </span>
                     <span className="text-sm text-text-muted">
                       Sent {formatDate(r.created_at)}
                     </span>
                   </span>
                 </Link>
               ) : (
-                <span className="font-semibold">{name}</span>
+                <span className="flex items-center gap-2 font-semibold">
+                  {name}
+                  {isAgency && <AgencyBadge />}
+                </span>
               )}
               <StatusBadge status={r.status} />
             </div>
 
+            {isAgency && (
+              <AgencyProject
+                scope={r.project_scope}
+                services={r.services_needed}
+                clampScope
+              />
+            )}
             {(discipline || r.package) && (
               <div className="flex flex-col gap-1">
                 {discipline && (
@@ -118,10 +142,11 @@ async function SentRequests() {
               {r.message}
             </p>
 
-            {(budget || deadline) && (
+            {(budget || deadline || r.timeline) && (
               <dl className="flex flex-wrap gap-6">
                 {budget && <Fact label="Budget" value={budget} />}
                 {deadline && <Fact label="Deadline" value={deadline} />}
+                {r.timeline && <Fact label="Timeline" value={r.timeline} />}
               </dl>
             )}
 

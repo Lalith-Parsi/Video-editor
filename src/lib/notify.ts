@@ -13,6 +13,13 @@ type HireRequestEmail = {
   deadline: string | null;
   message: string;
   inboxUrl: string;
+  /** Set when the request goes to an agency. */
+  agency?: {
+    projectScope: string | null;
+    /** Service labels, e.g. ["Filming / production", "Editing"]. */
+    services: string[];
+    timeline: string | null;
+  } | null;
 };
 
 /** "Name · Company", "Name", "Company" or null. */
@@ -41,12 +48,17 @@ export async function notifyEditorOfHireRequest(
     const lines = [
       `Hi ${email.editorName},`,
       "",
-      `${hirer ?? "A Ritmo.ai hirer"} wants to hire you on Ritmo.ai.`,
+      `${hirer ?? "A Ritmo.ai hirer"} wants to hire ${email.agency ? "your agency" : "you"} on Ritmo.ai.`,
       "",
       email.discipline ? `Looking for: ${email.discipline}` : null,
       email.summary ? `Project: ${email.summary}` : null,
+      email.agency?.projectScope ? `Scope: ${email.agency.projectScope}` : null,
+      email.agency?.services.length
+        ? `Services needed: ${email.agency.services.join(", ")}`
+        : null,
       email.budget ? `Budget: ${email.budget}` : null,
       email.deadline ? `Deadline: ${email.deadline}` : null,
+      email.agency?.timeline ? `Timeline: ${email.agency.timeline}` : null,
       "",
       email.message,
       "",
@@ -56,7 +68,7 @@ export async function notifyEditorOfHireRequest(
     await t.sendMail({
       from,
       to: email.to,
-      subject: `New hire request from ${hirer ?? "a Ritmo.ai hirer"}`,
+      subject: `New ${email.agency ? "project" : "hire"} request from ${hirer ?? "a Ritmo.ai hirer"}`,
       text: lines.join("\n"),
     });
     return true;

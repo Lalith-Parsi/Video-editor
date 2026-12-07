@@ -15,6 +15,10 @@ export type HireButtonProps = {
     primaryDiscipline?: string | null;
     /** IANA time zone, shown as a hint next to the deadline. */
     timezone?: string | null;
+    /** Agencies get the project form (scope, services, budget range, timeline). Default creator. */
+    kind?: "creator" | "agency";
+    /** Agencies: top of their typical project range, shown in the form. */
+    budgetMaxCents?: number | null;
   };
   signedIn: boolean;
   isSelf?: boolean;
@@ -56,7 +60,13 @@ export function HireButton({
           "flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 font-bold text-on-accent hover:brightness-110"
         }
       >
-        Hire {firstName}
+        {editor.kind === "agency" ? (
+          <>
+            Hire agency<span className="sr-only">: {editor.name}</span>
+          </>
+        ) : (
+          <>Hire {firstName}</>
+        )}
       </button>
       {open && (
         <HireSheet

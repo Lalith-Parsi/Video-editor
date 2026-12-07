@@ -232,6 +232,7 @@ export function ExploreFeed({
                     rateMinCents: editor.rateMinCents,
                     primaryDiscipline: editor.primaryDiscipline,
                     timezone: editor.timezone,
+                    kind: editor.kind,
                   }}
                   signedIn={signedIn}
                   className="flex min-h-12 flex-1 items-center justify-center rounded-lg bg-accent px-4 font-bold text-on-accent hover:brightness-110"
