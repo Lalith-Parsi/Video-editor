@@ -3,6 +3,7 @@
 import { useActionState, useId, useMemo, useState } from "react";
 import { DisciplinePicker } from "@/components/discipline-picker";
 import { LocationFields } from "@/components/location-fields";
+import { PriceHint } from "@/components/price-hint";
 import { AGENCY_SERVICES, TEAM_SIZES } from "@/lib/agencies";
 import { countryName, countryOptions } from "@/lib/geo";
 import { AVAILABILITY } from "@/lib/validation/editor";
@@ -201,6 +202,9 @@ export function AgencyForm({
     values: initial,
     errors: {},
   });
+  const [primaryDiscipline, setPrimaryDiscipline] = useState<string | null>(
+    initial.primaryDiscipline || null,
+  );
 
   return (
     // key resets uncontrolled inputs to the submitted values after a failed save
@@ -320,6 +324,7 @@ export function AgencyForm({
             primaryDiscipline: state.errors.primaryDiscipline,
             secondaryDisciplines: state.errors.secondaryDisciplines,
           }}
+          onChange={(primary) => setPrimaryDiscipline(primary)}
         />
         <Field
           name="niches"
@@ -363,6 +368,14 @@ export function AgencyForm({
             <input {...p} type="number" inputMode="numeric" min={0} step="1" />
           )}
         </Field>
+        <div className="sm:col-span-2">
+          <PriceHint
+            audience="agency"
+            kind="agency"
+            discipline={primaryDiscipline}
+            country={state.values.country || null}
+          />
+        </div>
         <Field name="turnaroundDays" label="Turnaround (days)" state={state}>
           {(p) => (
             <input

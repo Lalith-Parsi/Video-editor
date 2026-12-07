@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { DisciplinePicker } from "@/components/discipline-picker";
 import { LocationFields } from "@/components/location-fields";
+import { PriceHint } from "@/components/price-hint";
 import { suggestionsFor } from "@/lib/disciplines";
 import { AVAILABILITY } from "@/lib/validation/editor";
 import { saveEditorProfile, type EditorFormState } from "./actions";
@@ -299,6 +300,14 @@ function EditorFields({ state }: { state: EditorFormState }) {
             <input {...p} type="number" inputMode="decimal" min={1} step="1" />
           )}
         </Field>
+        <div className="sm:col-span-3 sm:row-start-2">
+          <PriceHint
+            audience="creator"
+            kind="creator"
+            discipline={disciplines[0] ?? null}
+            country={state.values.country || null}
+          />
+        </div>
         <Field name="turnaroundDays" label="Turnaround (days)" state={state}>
           {(p) => (
             <input
