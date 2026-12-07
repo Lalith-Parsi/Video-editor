@@ -82,6 +82,67 @@ export type Database = {
           },
         ];
       };
+      ai_flags: {
+        Row: {
+          category: string;
+          confidence: number;
+          created_at: string;
+          details: string | null;
+          id: number;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          source: string;
+          status: string;
+          subject_id: string;
+          subject_type: string;
+          subject_user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          category: string;
+          confidence: number;
+          created_at?: string;
+          details?: string | null;
+          id?: never;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          source: string;
+          status?: string;
+          subject_id: string;
+          subject_type: string;
+          subject_user_id?: string | null;
+        };
+        Update: {
+          category?: string;
+          confidence?: number;
+          created_at?: string;
+          details?: string | null;
+          id?: never;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          source?: string;
+          status?: string;
+          subject_id?: string;
+          subject_type?: string;
+          subject_user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_flags_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_flags_subject_user_id_fkey";
+            columns: ["subject_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ai_match_cache: {
         Row: {
           cache_key: string;
@@ -328,11 +389,14 @@ export type Database = {
           discipline: string | null;
           editor_id: string;
           footage_url: string | null;
+          held_for_review: boolean;
           hirer_id: string;
           id: string;
           message: string;
           package: string | null;
           project_scope: string | null;
+          replied_at: string | null;
+          reply: string | null;
           services_needed: string[];
           status: Database["public"]["Enums"]["hire_status"];
           target_kind: string;
@@ -349,11 +413,14 @@ export type Database = {
           discipline?: string | null;
           editor_id: string;
           footage_url?: string | null;
+          held_for_review?: boolean;
           hirer_id?: string;
           id?: string;
           message: string;
           package?: string | null;
           project_scope?: string | null;
+          replied_at?: string | null;
+          reply?: string | null;
           services_needed?: string[];
           status?: Database["public"]["Enums"]["hire_status"];
           target_kind?: string;
@@ -369,11 +436,14 @@ export type Database = {
           discipline?: string | null;
           editor_id?: string;
           footage_url?: string | null;
+          held_for_review?: boolean;
           hirer_id?: string;
           id?: string;
           message?: string;
           package?: string | null;
           project_scope?: string | null;
+          replied_at?: string | null;
+          reply?: string | null;
           services_needed?: string[];
           status?: Database["public"]["Enums"]["hire_status"];
           target_kind?: string;
@@ -497,6 +567,43 @@ export type Database = {
           timezone?: string | null;
         };
         Relationships: [];
+      };
+      reel_fingerprints: {
+        Row: {
+          created_at: string;
+          editor_id: string;
+          hashes: string[];
+          reel_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          editor_id: string;
+          hashes: string[];
+          reel_id: string;
+        };
+        Update: {
+          created_at?: string;
+          editor_id?: string;
+          hashes?: string[];
+          reel_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reel_fingerprints_editor_id_fkey";
+            columns: ["editor_id"];
+            isOneToOne: false;
+            referencedRelation: "editor_profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "reel_fingerprints_reel_id_fkey";
+            columns: ["reel_id"];
+            isOneToOne: true;
+            referencedRelation: "reels";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       reel_pairs: {
         Row: {
@@ -639,6 +746,7 @@ export type Database = {
         Args: { request_id: string };
         Returns: string;
       };
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       match_creators_for_me: {
         Args: {
           p_include_demo?: boolean;
@@ -660,6 +768,24 @@ export type Database = {
           disciplines: string[];
           hirer_id: string;
           similarity: number;
+        }[];
+      };
+      price_stats: {
+        Args: { p_country?: string; p_discipline?: string; p_kind?: string };
+        Returns: {
+          p25_cents: number;
+          p50_cents: number;
+          p75_cents: number;
+          sample_size: number;
+          source: string;
+        }[];
+      };
+      similar_reels: {
+        Args: { p_hashes: string[]; p_max_distance?: number };
+        Returns: {
+          editor_id: string;
+          min_distance: number;
+          reel_id: string;
         }[];
       };
     };
