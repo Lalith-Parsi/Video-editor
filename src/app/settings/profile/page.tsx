@@ -3,9 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { isTalentRole } from "@/lib/agencies";
+import { claudeAvailable } from "@/lib/ai/claude";
+import { ruleCoach } from "@/lib/ai/features/profile-coach-rules";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { BasicsForm } from "./basics-form";
+import { CoachCard } from "./coach-card";
+import { loadCoachInput } from "./coach-data";
 import { DisciplinesForm } from "./disciplines-form";
 
 export const metadata: Metadata = { title: "Profile settings" };
@@ -37,16 +41,17 @@ async function ProfileSettings() {
   const isTalent = isTalentRole(profile?.role);
   const isHirer = profile?.role === "hirer";
 
-  const { data: ep } =
+  const supabase = await createClient();
+  const coach =
     isTalent && viewer.editorHandle
-      ? await (
-          await createClient()
-        )
-          .from("editor_profiles")
-          .select("primary_discipline, secondary_disciplines")
-          .eq("user_id", viewer.user.id)
-          .maybeSingle()
-      : { data: null };
+      ? await loadCoachInput(supabase, viewer.user.id)
+      : null;
+  const ep = coach
+    ? {
+        primary_discipline: coach.primaryDiscipline ?? "",
+        secondary_disciplines: coach.secondaryDisciplines,
+      }
+    : null;
 
   return (
     <div className="flex flex-col gap-10">
@@ -97,6 +102,20 @@ async function ProfileSettings() {
             }}
           />
         </section>
+      )}
+
+      {coach && (
+        <CoachCard
+          aiAvailable={claudeAvailable()}
+          initial={ruleCoach(coach)}
+          current={{
+            headline: coach.headline ?? "",
+            bio: coach.bio ?? "",
+            niches: coach.niches,
+            styles: coach.styles,
+            tools: coach.tools,
+          }}
+        />
       )}
 
       {isCreator && !viewer.editorHandle && (

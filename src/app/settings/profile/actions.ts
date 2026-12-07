@@ -3,6 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isTalentRole } from "@/lib/agencies";
+import { claudeAvailable } from "@/lib/ai/claude";
+import {
+  coachProfile,
+  ruleCoach,
+  type CoachSuggestions,
+} from "@/lib/ai/features/profile-coach";
+import {
+  BIO_MAX,
+  HEADLINE_MAX,
+  TAG_MAX,
+  mergeTags,
+} from "@/lib/ai/features/profile-coach-rules";
 import { refreshTalentEmbedding } from "@/lib/ai/match";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +25,7 @@ import {
   secondaryDisciplinesField,
   timezoneField,
 } from "@/lib/validation/editor";
+import { loadCoachInput } from "./coach-data";
 
 const AVATAR_PATH = /^[0-9a-f-]{36}\/avatar-[0-9a-f-]{36}\.(webp|jpg)$/i;
 
@@ -223,5 +236,120 @@ export async function updateDisciplines(
     },
     errors: {},
     saved: true,
+  };
+}
+
+export type CoachCurrent = {
+  headline: string;
+  bio: string;
+  niches: string[];
+  styles: string[];
+  tools: string[];
+};
+
+export type RunCoachResult =
+  | {
+      ok: true;
+      suggestions: CoachSuggestions;
+      source: "claude" | "rules";
+      current: CoachCurrent;
+    }
+  | { ok: false; error: string };
+
+/** "Improve my profile": Claude suggestions when configured, otherwise the rule-based ones. */
+export async function runProfileCoach(): Promise<RunCoachResult> {
+  const viewer = await requireViewer("/settings/profile");
+  if (!isTalentRole(viewer.profile?.role) || !viewer.editorHandle)
+    return { ok: false, error: "Set up your profile first." };
+
+  const supabase = await createClient();
+  const input = await loadCoachInput(supabase, viewer.user.id);
+  if (!input) return { ok: false, error: "Set up your profile first." };
+
+  const result = claudeAvailable()
+    ? await coachProfile(supabase, viewer.user.id, input)
+    : { suggestions: ruleCoach(input), source: "rules" as const };
+  return {
+    ok: true,
+    ...result,
+    current: {
+      headline: input.headline ?? "",
+      bio: input.bio ?? "",
+      niches: input.niches,
+      styles: input.styles,
+      tools: input.tools,
+    },
+  };
+}
+
+const tagsInput = z.array(z.string().trim().min(1).max(TAG_MAX)).min(1).max(10);
+
+const applySchema = z.discriminatedUnion("field", [
+  z.object({
+    field: z.literal("headline"),
+    value: z.string().trim().min(1).max(HEADLINE_MAX),
+  }),
+  z.object({
+    field: z.literal("bio"),
+    value: z.string().trim().min(1).max(BIO_MAX),
+  }),
+  z.object({ field: z.literal("niches"), value: tagsInput }),
+  z.object({ field: z.literal("styles"), value: tagsInput }),
+  z.object({ field: z.literal("tools"), value: tagsInput }),
+]);
+
+export type ApplyCoachResult =
+  { ok: true; current: CoachCurrent } | { ok: false; error: string };
+
+/**
+ * "Use this" on one coach suggestion: replaces the headline or bio, or adds the suggested
+ * tags to the list (keeping existing ones, max 10), then refreshes the matchmaking embedding.
+ */
+export async function applyCoachSuggestion(
+  input: z.input<typeof applySchema>,
+): Promise<ApplyCoachResult> {
+  const viewer = await requireViewer("/settings/profile");
+  if (!isTalentRole(viewer.profile?.role) || !viewer.editorHandle)
+    return { ok: false, error: "Set up your profile first." };
+
+  const parsed = applySchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "That suggestion couldn't be saved." };
+
+  const supabase = await createClient();
+  const { data: ep } = await supabase
+    .from("editor_profiles")
+    .select("headline, bio, niches, styles, tools")
+    .eq("user_id", viewer.user.id)
+    .maybeSingle();
+  if (!ep) return { ok: false, error: "Set up your profile first." };
+
+  const d = parsed.data;
+  const update =
+    d.field === "headline"
+      ? { headline: d.value }
+      : d.field === "bio"
+        ? { bio: d.value }
+        : { [d.field]: mergeTags(ep[d.field], d.value) };
+
+  const { error } = await supabase
+    .from("editor_profiles")
+    .update(update)
+    .eq("user_id", viewer.user.id);
+  if (error) return { ok: false, error: "We couldn't save that. Try again." };
+
+  await refreshTalentEmbedding(supabase, viewer.user.id);
+  revalidatePath("/", "layout");
+
+  const next = { ...ep, ...update };
+  return {
+    ok: true,
+    current: {
+      headline: next.headline ?? "",
+      bio: next.bio ?? "",
+      niches: next.niches,
+      styles: next.styles,
+      tools: next.tools,
+    },
   };
 }
