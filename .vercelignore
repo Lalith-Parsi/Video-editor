@@ -1,0 +1,11 @@
+.git
+node_modules
+.next
+.cache
+.env
+.env.*
+!.env.example
+scripts/seed/.cache
+supabase/.temp
+supabase/.branches
+*.tsbuildinfo
