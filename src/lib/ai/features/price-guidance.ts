@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { countryName } from "@/lib/geo";
 import type { Database } from "@/lib/supabase/database.types";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { claudeAvailable } from "../claude";
 import { claudeJson } from "../claude-json";
 import {
@@ -80,9 +80,7 @@ export async function getPriceGuidance(opts: {
   audience?: PriceAudience;
 }): Promise<PriceGuidance> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser(supabase);
   return priceGuidanceWith(supabase, { ...opts, userId: user?.id ?? null });
 }
 

@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 
 export type FeedbackResult = { ok: true } | { ok: false; error: string };
 
@@ -24,9 +24,7 @@ export async function sendFeedback(input: unknown): Promise<FeedbackResult> {
     };
   }
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser(supabase);
   const ua = (await headers()).get("user-agent")?.slice(0, 500) ?? null;
 
   // No .select(): testers can insert but not read feedback back.

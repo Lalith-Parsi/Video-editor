@@ -1,16 +1,14 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { isTalentRole } from "@/lib/agencies";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 
 export type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
 /** The signed-in user with their profile rows, or null. Verified against the auth server. */
 export async function getViewer() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser(supabase);
   if (!user) return null;
 
   const [{ data: profile }, { data: editor }] = await Promise.all([
