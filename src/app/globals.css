@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* Design tokens — Sprint 0 */
+/* Design tokens — matched to the landing page (ritmo-hero): cream, charcoal, Rhythm Knot orange */
 @theme {
   /* Colors */
-  --color-bg: #0e0e10;
-  --color-surface: #1a1a1f;
-  --color-border: #2a2a31;
-  --color-text: #f4f4f5;
-  --color-text-muted: #a1a1aa;
-  --color-accent: #d4f55a;
-  --color-on-accent: #0e0e10;
-  --color-danger: #f87171;
-  --color-success: #4ade80;
+  --color-bg: #fff8f0;
+  --color-surface: #ffffff;
+  --color-border: #eadfd3;
+  --color-text: #202020;
+  --color-text-muted: #625b55;
+  --color-accent: #ff6b35;
+  --color-on-accent: #202020;
+  --color-danger: #c2410c;
+  --color-success: #15803d;
 
   /* Fonts (CSS variables set by next/font in layout.tsx) */
-  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
 
   /* Radii: 8 / 12 / 14 / 20 / 999 */
   --radius-sm: 8px;
@@ -29,7 +29,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {

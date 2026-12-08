@@ -85,15 +85,15 @@ Defined in `src/app/globals.css` (Tailwind v4 `@theme`), usable as utilities suc
 
 | Token | Value |
 | --- | --- |
-| `bg` | `#0E0E10` |
-| `surface` | `#1A1A1F` |
-| `border` | `#2A2A31` |
-| `text` | `#F4F4F5` |
-| `text-muted` | `#A1A1AA` |
-| `accent` / `on-accent` | `#D4F55A` / `#0E0E10` |
-| `danger` | `#F87171` |
-| `success` | `#4ADE80` |
+| `bg` | `#FFF8F0` (cream) |
+| `surface` | `#FFFFFF` |
+| `border` | `#EADFD3` |
+| `text` | `#202020` (charcoal) |
+| `text-muted` | `#625B55` |
+| `accent` / `on-accent` | `#FF6B35` (knot orange) / `#202020` |
+| `danger` | `#C2410C` |
+| `success` | `#15803D` |
 
-- Fonts: Space Grotesk 600–700 (`font-display`), Inter (`font-sans`, body), via `next/font`.
+- Fonts: Manrope 500–800 (`font-display`, and the `ritmo.ai` wordmark), DM Sans (`font-sans`, body), via `next/font`, matching the landing page. Logo: the Rhythm Knot (`public/rhythm-knot.png`, `src/app/icon.png`).
 - Radii: `rounded-sm` 8, `rounded-md` 12, `rounded-lg` 14, `rounded-xl` 20, `rounded-pill` 999.
 - Spacing base: 4px.
