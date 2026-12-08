@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { capStr } from "@/lib/ai/zod-caps";
 import type { Database } from "@/lib/supabase/database.types";
 import { claudeJson, type ClaudeJsonResult } from "../claude-json";
 
@@ -38,12 +39,12 @@ export type ReplyCreatorProfile = {
 };
 
 const DraftSchema = z.object({
-  reply: z.string().min(1).max(4000),
+  reply: capStr(4000).pipe(z.string().min(1)),
   proposal: z
     .object({
-      scope: z.string().max(1500),
+      scope: capStr(1500),
       priceUsd: z.number().nonnegative().nullable(),
-      timeline: z.string().max(300),
+      timeline: capStr(300),
     })
     .nullable(),
 });

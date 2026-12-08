@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { capList, capStr } from "@/lib/ai/zod-caps";
 import type { Database } from "@/lib/supabase/database.types";
 import { claudeJson, type ClaudeJsonResult } from "../claude-json";
 
@@ -27,20 +28,20 @@ export type BriefInput = {
 };
 
 const BriefSchema = z.object({
-  title: z.string().max(200),
-  goal: z.string().max(1000),
-  deliverables: z.array(z.string().max(300)).max(12),
-  formatAndLength: z.string().max(400),
-  styleReferences: z.array(z.string().max(300)).max(10),
+  title: capStr(200),
+  goal: capStr(1000),
+  deliverables: capList(capStr(300), 12),
+  formatAndLength: capStr(400),
+  styleReferences: capList(capStr(300), 10),
   budgetSuggestion: z
     .object({
       minUsd: z.number().nonnegative(),
       maxUsd: z.number().nonnegative(),
-      note: z.string().max(300),
+      note: capStr(300),
     })
     .nullable(),
-  deadlineSuggestion: z.string().max(120).nullable(),
-  questionsForCreator: z.array(z.string().max(300)).max(8),
+  deadlineSuggestion: capStr(120).nullable(),
+  questionsForCreator: capList(capStr(300), 8),
 });
 
 export type Brief = z.infer<typeof BriefSchema>;
